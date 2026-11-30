@@ -23,6 +23,12 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
   Moving the hold into the shared simulation makes the server freeze the island the same way it does for the
   shop and the card choice.
 - **Evidence:** 285 tests pass; the new "freezes the arena" test failed with the hold disabled, then passed.
+  Played in headless Chrome after the merge (19/19 checks, no page errors): the start menu; a solo `?boss` run
+  (world time and hero position unchanged while holding a direction during the entrance, then play resumes);
+  the same with `?classic`; Esc during the entrance pauses it and resumes it; an online match against a bot
+  on a real game server (8 s match, extra hearts, set only in a throwaway QA script), where the server froze
+  the island during the entrance (time 11.0 to 11.0, no damage) and the duel ran afterwards. Screenshots:
+  `production/qa/evidence/2026-11-30-11-41-*_merge-qa-*.png`. The only console error is a missing `favicon.ico`.
 - **Prompt log:** [Merge the boss entrance into the online branch](prompt-log.md#merge-boss-entrance-into-the-online-branch-freeze-on-the-server--2026-11-30--alvarofeher).
 
 ### 2026-11-27 — Online: players who are out watch the others — alvarofeher — commit (pending)

@@ -446,7 +446,10 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
   bullets hurt the player; the user's prompt asked for no effect on the player, which only a server-side freeze gives.
 - **Change made and why:** the hold is computed from the animation (`frames / fps + fadeOutSeconds`) so the
   simulation and the overlay end together. A regression test was watched failing with the hold disabled.
-- **Open:** a browser play-through of an online match up to the boss (the unit tests cover the simulation only).
+- **Follow-up prompt:** "make sure the game does not break". The model drove the real game in headless Chrome
+  (solo, `?classic`, pause during the entrance, and an online match against a bot on a real server with a
+  shortened match) and checked the frozen clock and position from the game state, not only from screenshots.
+  Everything passed; the only console error was a missing favicon, which it traced before dismissing.
 
 ## Model limitations met so far (and how we handled them)
 
