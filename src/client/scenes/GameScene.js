@@ -36,7 +36,8 @@ import { TILESET_KEY } from './BootScene.js';
 import { GFX, SCRIPTED, CAPTURE } from '../gfx/flags.js';
 import { Lighting } from '../gfx/lighting.js';
 import { Juice } from '../gfx/juice.js';
-import { emperorIntro, emperorDeath } from '../gfx/boss.js';
+import { emperorDeath } from '../gfx/boss.js';
+import { BossIntroCutscene } from '../ui/BossIntroCutscene.js';
 import { watchablePlayers } from '../network/spectatorList.js';
 
 /** Shortest time between two hit-stops, so chains of explosions do not stutter. */
@@ -97,9 +98,11 @@ export class GameScene extends Phaser.Scene {
       shotHeight: handHeight,
       localPlayerId: localId,
       shake: (ms, intensity) => this.cameraSystem.shake(ms, intensity),
+      hitText: config.display.hitText,
     });
     const room = this.online ? this.transport.room : null;
     this.hud = new Hud(this, config, localId, { room });
+    this.bossIntro = new BossIntroCutscene(this, config.finalBoss.introCutscene);
     this.lighting = GFX.light ? new Lighting(this, config.display, world.map) : null;
     this.juice = GFX.juice ? new Juice(this, world.map, localId) : null;
     /** Frames left with the picture frozen (the simulation keeps running). */
@@ -204,9 +207,10 @@ export class GameScene extends Phaser.Scene {
     this.hud.handle(events);
     for (const e of events) {
       if (e.type === 'shot') this.playerViews.get(e.playerId)?.onShot();
+      // The simulation holds the island while this plays (world.cutsceneLeft), whatever the look.
+      if (e.type === 'bossSpawned' && e.enemyType === 'crabEmperor') this.bossIntro.play();
       if (!GFX.boss) continue;
       if (e.type === 'bossSpawned' && e.enemyType === 'crabEmperor') {
-        emperorIntro(this, this.config.display);
         this.camFocus = { id: e.id, until: world.time + 1.8 };
         this.cameraSystem.shake(600, 0.006);
       } else if (e.type === 'enemyDied' && e.enemyType === 'crabEmperor') {
@@ -237,8 +241,12 @@ export class GameScene extends Phaser.Scene {
     this.lastInput = input;
     // Solo: the pause menu freezes the game. Online it cannot (the server runs the island):
     // the player stands still, and snapshots keep coming in.
+    // The boss entrance freezes the island in the simulation itself (world.cutsceneLeft),
+    // so it holds solo and online alike; here the animation only plays on top.
     if (!this.pauseMenu.isOpen) this.transport.update(deltaMs, input);
     else if (this.online) this.transport.update(deltaMs, STAND_STILL);
+    this.bossIntro.update(this.pauseMenu.isOpen && !this.online ? 0 : dt);
+    const frozen = this.pauseMenu.isOpen || this.bossIntro.isPlaying;
 
     // 2. Simulation -> visuals (online: nothing to draw until the first snapshot).
     // `local` is the player on screen: ours, or (online, once out) the one we watch.
@@ -264,7 +272,7 @@ export class GameScene extends Phaser.Scene {
 
     const events = this.transport.drainEvents();
     this.handleEvents(events, world);
-    if (!world.paused && !this.pauseMenu.isOpen) this.juice?.update(dt, local);
+    if (!world.paused && !frozen) this.juice?.update(dt, local);
     this.lighting?.update(dt);
     this.hud.update(world, local, { spectating });
     this.minimap.update(world, local, shopIsOpen(world), this.time.now / 1000);
@@ -293,7 +301,8 @@ export class GameScene extends Phaser.Scene {
         py = boss.y - 20;
       }
     }
-    const lead = spectating ? STAND_STILL : input; // no look-ahead from our keys on someone else's island
+    // No look-ahead from our keys on someone else's island, or while the boss entrance holds the game.
+    const lead = spectating || this.bossIntro.isPlaying ? STAND_STILL : input;
     this.cameraSystem.update(px, py, lead.moveX, lead.moveY, dt);
 
     this.fpsText.setVisible(settings.showFps);

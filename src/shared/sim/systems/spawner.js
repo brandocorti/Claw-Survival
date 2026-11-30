@@ -144,6 +144,15 @@ function endWaves(world) {
   world.events.push({ type: 'wavesOver' });
 }
 
+/**
+ * How long the final boss entrance holds the arena: frames / fps + fadeOutSeconds (0 if there is none).
+ * @param {object} config
+ */
+export function introCutsceneSeconds(config) {
+  const c = config.finalBoss.introCutscene;
+  return c ? c.frames / c.fps + c.fadeOutSeconds : 0;
+}
+
 /** Time is up: clear the field so the duel is one against one. */
 function startFinalBossIntro(world) {
   const { match: m, config } = world;
@@ -166,6 +175,7 @@ function updateFinalBoss(world, dt) {
     if (!boss) return; // no free spot this tick: try again on the next one
     m.bossId = boss.id;
     m.phase = 'boss';
+    world.cutsceneLeft = introCutsceneSeconds(config);
   } else if (m.phase === 'boss' && !world.enemies.some((e) => e.id === m.bossId)) {
     m.phase = 'won';
     clearEnemyBullets(world);

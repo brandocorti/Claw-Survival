@@ -388,6 +388,66 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
   listed up front; the AI also noticed that the boss intro animation (on another branch) would not freeze an
   online game, which is noted for when the branches are merged.
 
+### [Juice] Comic "HIT!" pop-up when the hero is hit — 2026-11-27 — alvarofeher
+- **Goal:** clearer feedback when the player takes damage.
+- **Tool/model:** Claude Code, Claude Opus 5.5.
+- **Prompt (exact):** "put some feedback for the hits the character receives. make a HIT text appear in bold
+  thick white letters for a short time in a comic style next to the character."
+- **Result:** a "HIT!" sprite generated in code (chunky 2-px letters, thick dark outline, drop shadow, slanted)
+  that pops in with a random tilt next to the hero, holds, then floats up and fades (about 0.5 s).
+  [Changelog](changelog.md).
+- **Problem found:** in the first in-game capture (`production/qa/evidence/2026-11-27-14-52-59_hit-text-hold.png`)
+  the slant moved whole letter blocks, so the edges were jagged and the "H" looked like an "N". The game's
+  3x5 pixel font was too small to look "bold and thick", so the AI drew new glyphs instead of reusing it.
+- **Change made and why:** the slant now shifts one texture pixel every 3 rows, the letters are 7 rows tall and
+  the H has a wider gap. The second capture (`2026-11-27-14-53-35_hit-text-hold.png`) reads clearly.
+
+### [Art] Generated entrance animation for the Crab Emperor — 2026-11-27 — alvarofeher
+- **Goal:** replace the code-drawn boss name card with a generated entrance animation that pauses the game.
+- **Tool/model:** animation: TODO (tool and prompt used to generate `assets/animations/crab_intro_animation/`).
+  Integration: Claude Code, Claude Opus 5.5.
+- **Prompt (exact, integration):** "i added in assets a folder for the crab intro animation. it is a generated
+  animation that must replace the current intro for the final boss. i want the animation to appear and stop the
+  game while it plays. keep the music running while it plays and let the game continue after it"
+- **Result:** the 90 transparent overlay frames play at 30 fps over the frozen game; the music is untouched; a 0.3 s
+  fade-out at the end, then play resumes ([changelog](changelog.md)).
+- **Problem found:** the animation has no outro (it ends on a held pose), so cutting straight back to the game was
+  abrupt; a short fade was added. The production build inlines the smallest frames as `data:` URLs, so ordering
+  frames by URL would have scrambled them; they are ordered by file name instead.
+- **Change made and why:** the animation pauses together with the pause menu, so opening the menu during it does
+  not skip it.
+
+### [Art] Boss entrance animation, second version — 2026-11-27 — alvarofeher
+- **Goal:** a stronger Crab Emperor portrait in the entrance animation.
+- **Tool/model:** animation: TODO (tool, and the prompt changes from the first version). Integration: Claude Code,
+  Claude Opus 5.5.
+- **Prompt (exact, integration):** "make it with the new crab intro animation. remove the old one if needed"
+- **Result:** a new 90-frame set with a muscular, open-jawed crab replacing the round one; same layout and timing,
+  so only the folder the game reads changed.
+- **Problem found:** TODO (what was wrong with the first portrait).
+- **Change made and why:** TODO (what changed in the generation prompt and why).
+
+### [Merge] Boss entrance into the online branch: freeze on the server — 2026-11-30 — alvarofeher
+- **Goal:** bring the boss entrance animation and the "HIT!" pop-up into `tryingOnline`, with the game frozen
+  (or at least harmless) for the player while the entrance plays, online too.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompts (exact), in order:**
+  1. "can i merge this into the tryinhOnlineTest?"
+  2. "yes do the merge but i want the game to freeze or not affect the player during the boss cutscene"
+- **Result:** the model dry-ran the merge first (`git merge-tree`, nothing touched): 4 files in conflict, and one
+  that needed a design decision. The cutscene froze the game on the client, which the online server ignores.
+  After prompt 2 it moved the freeze into the shared simulation (`world.cutsceneLeft`, checked first in
+  `stepWorld`), so the server holds that island exactly like it does for the shop. See the [changelog](changelog.md).
+- **Problem found:** the model's first answer was wrong on one point. It searched for `finale: 'external'` and
+  concluded the Crab Emperor never appears online, so the freeze question would not matter there. The online
+  branch's own changelog, read while resolving the doc conflicts, showed that every online island now ends with
+  its own Emperor; `finale: 'external'` is dead code left in the spawner. The model corrected itself before writing code.
+  It had also proposed sending "stand still" input while the cutscene plays, which would still have let the boss and
+  bullets hurt the player; the user's prompt asked for no effect on the player, which only a server-side freeze gives.
+- **Change made and why:** the hold is computed from the animation (`frames / fps + fadeOutSeconds`) so the
+  simulation and the overlay end together. A regression test was watched failing with the hold disabled.
+- **Open:** a browser play-through of an online match up to the boss (the unit tests cover the simulation only).
+
 ## Model limitations met so far (and how we handled them)
 
 - **A wrong diagnosis, and a test that could not fail.** All players were dropped about 3 s after a match

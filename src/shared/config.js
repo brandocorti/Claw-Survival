@@ -18,6 +18,20 @@ export const CONFIG = {
     width: 480,
     height: 270,
     tileSize: 16,
+    /** Comic "HIT!" word that pops up next to a player who takes damage. */
+    hitText: {
+      /** Offset from the player's feet, in pixels (right and up). */
+      offsetX: 12,
+      offsetY: 24,
+      /** Pop-in time, then how long it stays, then how long it floats up and fades (seconds). */
+      popSeconds: 0.12,
+      holdSeconds: 0.22,
+      fadeSeconds: 0.2,
+      /** How far it floats up while fading, in pixels. */
+      rise: 8,
+      /** Random tilt, up to this many degrees either way. */
+      maxTiltDegrees: 10,
+    },
   },
 
   camera: {
@@ -57,6 +71,18 @@ export const CONFIG = {
     introSeconds: 3,
     /** Half hearts given back before the duel. */
     healBefore: 0,
+    /**
+     * Entrance animation. The simulation holds the island for frames / fps + fadeOutSeconds
+     * (3.3 s), solo and online: nothing moves and nobody can be hurt.
+     */
+    introCutscene: {
+      /** Frames in assets/animations/crab_intro_animation 3/frames_overlay (the client plays what loaded). */
+      frames: 90,
+      /** The frames were made for 30 fps (90 frames = 3 s). */
+      fps: 30,
+      /** After the last frame, the overlay fades out over this long before play resumes. */
+      fadeOutSeconds: 0.3,
+    },
   },
 
   spawning: {

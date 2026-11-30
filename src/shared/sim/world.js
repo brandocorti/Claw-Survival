@@ -17,6 +17,7 @@ import { updateCards } from './systems/cards.js';
 import { updateShop } from './systems/shop.js';
 import { updatePickups } from './systems/pickups.js';
 import { createEmptyInput } from '../protocol.js';
+import { EPSILON } from './math.js';
 import { ENEMY_TYPES } from '../content/enemies/index.js';
 import { ABILITY_TYPES } from '../content/abilities/index.js';
 
@@ -49,8 +50,10 @@ export function createWorld({
     spawning,
     cards,
     finale,
-    /** True while a player in this arena is choosing a card or shopping: nothing moves. */
+    /** True while a player in this arena is choosing a card or shopping, or the boss entrance plays: nothing moves. */
     paused: false,
+    /** Seconds the boss entrance still holds this arena (set when the final boss appears). */
+    cutsceneLeft: 0,
     tick: 0,
     time: 0,
     nextId: 1,
@@ -101,6 +104,14 @@ export function stepWorld(world, inputs, dt = 1 / world.config.sim.tickRate) {
       o.prevX = o.x;
       o.prevY = o.y;
     }
+  }
+
+  // The final boss entrance holds the whole arena, input included, until its animation ends.
+  // It lives in the simulation (not the client) so the server freezes online islands too.
+  if (world.cutsceneLeft > EPSILON) {
+    world.cutsceneLeft -= dt;
+    world.paused = true;
+    return;
   }
 
   // Level-up cards and the salesman. Every player has their own arena with its own clock

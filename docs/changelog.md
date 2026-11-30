@@ -6,6 +6,25 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-11-30 — Merge the boss entrance and "HIT!" pop-up into the online branch; the entrance freezes online islands too — alvarofeher — commit (pending)
+- **Type:** feature + fix (merge of `bossPresentationScreenTest` into `tryingOnline`)
+- **What changed:**
+  - The online branch now has the generated Crab Emperor entrance animation and the comic "HIT!" pop-up.
+  - While the entrance plays (3.3 s), the player's island is frozen, **solo and online**: nothing moves, the
+    hero cannot move or be hurt, and play resumes when the animation fades out. Only that player's island
+    stops; the other online players keep playing. The camera no longer leans toward the pressed keys meanwhile.
+  - The entrance now plays with any look (`?classic` too), because the freeze no longer depends on it.
+- **Modules/files touched:** `src/shared/sim/world.js` (`cutsceneLeft`: `stepWorld` holds the arena, input
+  included), `src/shared/sim/systems/spawner.js` (`introCutsceneSeconds`, set when the final boss appears),
+  `src/shared/config.js` (`finalBoss.introCutscene.frames`), `src/client/scenes/GameScene.js` and
+  `src/client/scenes/BootScene.js` (merge conflicts), `tests/unit/sim/bossIntroHold.test.js` (new).
+- **Why:** on the boss branch the client froze the game by not stepping its local simulation. Online the server
+  runs each island, so that freeze would only have hidden the boss and the enemies' attacks from the player.
+  Moving the hold into the shared simulation makes the server freeze the island the same way it does for the
+  shop and the card choice.
+- **Evidence:** 285 tests pass; the new "freezes the arena" test failed with the hold disabled, then passed.
+- **Prompt log:** [Merge the boss entrance into the online branch](prompt-log.md#merge-boss-entrance-into-the-online-branch-freeze-on-the-server--2026-11-30--alvarofeher).
+
 ### 2026-11-27 — Online: players who are out watch the others — alvarofeher — commit (pending)
 - **Type:** feature
 - **What changed:** online, a player who is out (or who beat the boss and waits) sees "WASHED OUT" for 2 s, then
@@ -153,6 +172,41 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
   caught each one. Server cost: 6 arenas with 462 enemies take 0.60 ms per tick on average, 1.50 ms at the
   99th percentile; the budget is 16.67 ms (`npm run bench:server 6 5 stress`).
 - **Prompt log:** [v2 run: plan and server](prompt-log.md#multiplayer-v2-run-plan-step-1-and-server-step-2--2026-11-25--alvarofeher).
+
+### 2026-11-27 — Boss entrance animation, second version — alvarofeher — commit (pending)
+- **Type:** assets
+- **What changed:** the boss entrance now uses the second generated version of the animation, which has a new,
+  more muscular and menacing Crab Emperor portrait. Same timing, banner and titles; the game still freezes while it plays.
+- **Modules/files touched:** `assets/animations/crab_intro_animation 3/` (new), `src/client/ui/BossIntroCutscene.js`
+  (reads the new frames). The first version in `assets/animations/crab_intro_animation/` is no longer used.
+- **Why:** the team preferred the new portrait.
+- **Evidence:** `production/qa/evidence/2026-11-27-15-29-*_new-boss-intro-*.png`.
+- **Prompt log:** [Boss entrance animation, second version](prompt-log.md#art-boss-entrance-animation-second-version--2026-11-27--alvarofeher).
+
+### 2026-11-27 — Generated entrance animation for the Crab Emperor — alvarofeher — commit c4217a1
+- **Type:** feature, assets
+- **What changed:** when the final boss appears, a generated 3-second animation (portrait, banner, "CRAB EMPEROR -
+  TYRANT OF THE TIDE") plays over the game. The game is frozen while it plays and the boss music keeps running.
+  After the last frame it fades out (0.3 s) and play resumes. It replaces the old letterbox name card.
+- **Modules/files touched:** `assets/animations/crab_intro_animation/` (new: 90 overlay frames, a preview set with
+  the game baked in, and separate layers), `src/client/ui/BossIntroCutscene.js` (new),
+  `src/client/scenes/GameScene.js`, `src/client/scenes/BootScene.js` (loads the frames), `src/client/gfx/boss.js`
+  (old card removed), `src/shared/config.js` (`finalBoss.introCutscene`), `tests/unit/ui/bossIntro.test.js`.
+- **Why:** a stronger boss entrance, made with a generated animation instead of code-drawn shapes.
+- **Evidence:** `production/qa/evidence/2026-11-27-15-18-*_boss-intro-*.png` (during and after). The game time
+  stayed at 3.017 s for the whole animation and moved on once it ended.
+- **Prompt log:** [Boss entrance animation](prompt-log.md#art-generated-entrance-animation-for-the-crab-emperor--2026-11-27--alvarofeher).
+
+### 2026-11-27 — Comic "HIT!" pop-up on player damage — alvarofeher — commit ea6cee5
+- **Type:** feature
+- **What changed:** when a player takes damage, a bold white comic-style "HIT!" pops up next to them with a
+  random tilt, then floats up and fades after about half a second.
+- **Modules/files touched:** `src/client/art/hitText.js` (new), `src/client/systems/EffectsSystem.js`,
+  `src/client/scenes/BootScene.js`, `src/client/scenes/GameScene.js`, `src/shared/config.js`
+  (`display.hitText` timings and offsets), `tests/unit/art/hitText.test.js`.
+- **Why:** hits were easy to miss among the sparks and screen shake.
+- **Evidence:** `production/qa/evidence/2026-11-27-14-53-3*_hit-text-*.png` (the `14-52-*` shots are the first attempt).
+- **Prompt log:** [Comic "HIT!" pop-up](prompt-log.md#juice-comic-hit-pop-up-when-the-hero-is-hit--2026-11-27--alvarofeher).
 
 ### 2026-11-25 — Graphics upgrade M3: the hero — Esteban — commit 80e5856
 - **Type:** feature, assets
