@@ -42,5 +42,6 @@ export function createEmptyInput() {
  *   | { type: 'enemyDespawned', x: number, y: number }
  *   | { type: 'finalBossIntro' }
  *   | { type: 'matchWon' }
+ *   | { type: 'wavesOver' }
  *   | { type: 'bossSpawned', id: number, enemyType: string }} SimEvent
  */

@@ -1,6 +1,6 @@
 // Level-up card choice: dims the paused game and shows the cards on offer.
 // Pick with the mouse or the keys 1 / 2 / 3. The pick is only a request; the
-// simulation decides (it owns the choice and will run on the server later).
+// simulation decides (it owns the choice; online it runs on the server).
 import { addPixelText } from '../art/pixelFont.js';
 import { PALETTE as P, hexToInt } from '../art/palette.js';
 import { DEPTH } from '../systems/depth.js';

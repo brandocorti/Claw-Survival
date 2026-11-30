@@ -18,6 +18,20 @@ export const CONFIG = {
     width: 480,
     height: 270,
     tileSize: 16,
+    /** Comic "HIT!" word that pops up next to a player who takes damage. */
+    hitText: {
+      /** Offset from the player's feet, in pixels (right and up). */
+      offsetX: 12,
+      offsetY: 24,
+      /** Pop-in time, then how long it stays, then how long it floats up and fades (seconds). */
+      popSeconds: 0.12,
+      holdSeconds: 0.22,
+      fadeSeconds: 0.2,
+      /** How far it floats up while fading, in pixels. */
+      rise: 8,
+      /** Random tilt, up to this many degrees either way. */
+      maxTiltDegrees: 10,
+    },
   },
 
   camera: {
@@ -57,6 +71,18 @@ export const CONFIG = {
     introSeconds: 3,
     /** Half hearts given back before the duel. */
     healBefore: 0,
+    /**
+     * Entrance animation. The simulation holds the island for frames / fps + fadeOutSeconds
+     * (3.3 s), solo and online: nothing moves and nobody can be hurt.
+     */
+    introCutscene: {
+      /** Frames in assets/animations/crab_intro_animation 3/frames_overlay (the client plays what loaded). */
+      frames: 90,
+      /** The frames were made for 30 fps (90 frames = 3 s). */
+      fps: 30,
+      /** After the last frame, the overlay fades out over this long before play resumes. */
+      fadeOutSeconds: 0.3,
+    },
   },
 
   spawning: {
@@ -217,6 +243,54 @@ export const CONFIG = {
   cards: {
     /** How many cards a level-up offers. */
     choices: 3,
+  },
+
+  /** Online play (milestone 5). Solo ignores this section. */
+  net: {
+    /** Port of the game server when PORT is not set. The client uses VITE_SERVER_URL. */
+    defaultPort: 2567,
+    /**
+     * Path on the web page's own host that the Vite dev/preview server forwards to the game
+     * server. Clients connect through it, so one address (localhost, Wi-Fi IP or a
+     * Cloudflare tunnel URL) serves both the page and the game.
+     */
+    proxyPath: '/colyseus',
+    /** Players per room, bots included. Only the host can start, and only with at least minPlayers. */
+    minPlayers: 2,
+    maxPlayers: 6,
+    /** Most bots the host can add. */
+    maxBots: 5,
+    /** Length of a room code such as "K7QD". */
+    roomCodeLength: 4,
+    /** Longest player name; longer names are cut. */
+    maxNameLength: 12,
+    /** A disconnected player keeps their arena this long and can rejoin; then they count as dead. */
+    reconnectGraceSeconds: 10,
+    /** Arena snapshots per second sent to each client (the sim runs at sim.tickRate). */
+    snapshotRate: 20,
+    /** Once out, a player sees their own "washed out" screen this long, then starts watching the others. */
+    spectateDelaySeconds: 2,
+    /** When the watched player's run ends, their watchers see the end this long before moving on. */
+    spectateSwitchSeconds: 1.5,
+    /** Room summary updates per second (clock, levels, who is alive). */
+    summaryRate: 5,
+    /** Messages a client may send per second; extra ones are dropped. */
+    maxMessagesPerSecond: 40,
+    /** The win screen shows for this long, then everyone returns to the lobby. */
+    winScreenSeconds: 8,
+    /** Test bots: random walk, random rolls, random cards. */
+    bot: {
+      /** A bot keeps a direction for a random time in this range. */
+      turnIntervalMin: 0.6,
+      turnIntervalMax: 2.2,
+      /** Chance of standing still instead of walking, each time it turns. */
+      idleChance: 0.15,
+      /** Chance of rolling, each time it turns. */
+      rollChance: 0.2,
+      /** A bot "thinks" this long before picking a card. */
+      pickDelayMin: 0.5,
+      pickDelayMax: 3,
+    },
   },
 
   /**

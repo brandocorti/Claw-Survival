@@ -43,6 +43,23 @@ npm test             # unit tests (Vitest)
 npm run smoke        # tests + production build into dist/
 ```
 
+### Play online with friends (any network)
+
+Install [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+once (macOS: `brew install cloudflared`, Windows: `winget install Cloudflare.cloudflared`). No account needed.
+
+```bash
+npm run online       # starts server + client + tunnel, prints a public link
+```
+
+Send the printed `https://….trycloudflare.com` link to the others. Everyone opens it and picks
+**Play online** in the start menu; one player creates a room and the rest join with the 4-letter code
+(or the host shares the `?room=CODE` link, which opens the lobby directly).
+Each player plays their own island: level-up cards and the salesman pause only your island, never
+the others', so players can be in different rounds. Every island plays the whole run, up to its own Crab Emperor; a player who dies is out and the others play on. When every run is over, whoever beat the boss wins (if nobody did, whoever lasted longest). Your computer is the server, so keep it
+awake and keep the terminal open. The link changes every time you restart.
+On the same Wi-Fi you can skip the tunnel: run `npm run dev:all` and open the "Network" address Vite prints.
+
 ### Controls
 
 | Key | Action |
@@ -67,6 +84,8 @@ npm run smoke        # tests + production build into dist/
 | `?cards=5` | Start with 5 cards to pick |
 | `?classic` | The old graphics, for comparison |
 | `?seed=42` | Same enemy spawns every run |
+| `?online` | Open the online lobby instead (`?online&fast` makes a 100 s online match) |
+| `?bots=2` | Online: add 2 test bots when you create a room |
 
 Example: <http://localhost:5173/?fast&round=3&tough> shows the Crab King within seconds.
 

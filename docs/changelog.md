@@ -6,6 +6,225 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-11-30 — Online play lands on main — alvarofeher — commit (pending)
+- **Type:** feature (merge of `tryingOnline` into `main`)
+- **What changed:** `main` now has everything from the online branch: online rooms with codes and bots, one
+  island per player, spectating once out, playing over the internet (`npm run online`), plus the Crab Emperor
+  entrance animation and the "HIT!" pop-up. Solo play is unchanged apart from the boss entrance.
+- **Modules/files touched:** see the entries below from 2026-11-25 to 2026-11-30; this merge only joined the docs
+  (both branches' entries kept) with the rename to Claw Survival from `main`.
+- **Why:** the online work was tested and ready for the rest of the team to build on.
+- **Evidence:** `npm run smoke` and a headless Chrome play-through after the merge (see the 2026-11-30 entry below).
+- **Prompt log:** [Online play lands on main](prompt-log.md#merge-online-play-lands-on-main--2026-11-30--alvarofeher).
+
+### 2026-11-30 — Merge the boss entrance and "HIT!" pop-up into the online branch; the entrance freezes online islands too — alvarofeher — commit (pending)
+- **Type:** feature + fix (merge of `bossPresentationScreenTest` into `tryingOnline`)
+- **What changed:**
+  - The online branch now has the generated Crab Emperor entrance animation and the comic "HIT!" pop-up.
+  - While the entrance plays (3.3 s), the player's island is frozen, **solo and online**: nothing moves, the
+    hero cannot move or be hurt, and play resumes when the animation fades out. Only that player's island
+    stops; the other online players keep playing. The camera no longer leans toward the pressed keys meanwhile.
+  - The entrance now plays with any look (`?classic` too), because the freeze no longer depends on it.
+- **Modules/files touched:** `src/shared/sim/world.js` (`cutsceneLeft`: `stepWorld` holds the arena, input
+  included), `src/shared/sim/systems/spawner.js` (`introCutsceneSeconds`, set when the final boss appears),
+  `src/shared/config.js` (`finalBoss.introCutscene.frames`), `src/client/scenes/GameScene.js` and
+  `src/client/scenes/BootScene.js` (merge conflicts), `tests/unit/sim/bossIntroHold.test.js` (new).
+- **Why:** on the boss branch the client froze the game by not stepping its local simulation. Online the server
+  runs each island, so that freeze would only have hidden the boss and the enemies' attacks from the player.
+  Moving the hold into the shared simulation makes the server freeze the island the same way it does for the
+  shop and the card choice.
+- **Evidence:** 285 tests pass; the new "freezes the arena" test failed with the hold disabled, then passed.
+  Played in headless Chrome after the merge (19/19 checks, no page errors): the start menu; a solo `?boss` run
+  (world time and hero position unchanged while holding a direction during the entrance, then play resumes);
+  the same with `?classic`; Esc during the entrance pauses it and resumes it; an online match against a bot
+  on a real game server (8 s match, extra hearts, set only in a throwaway QA script), where the server froze
+  the island during the entrance (time 11.0 to 11.0, no damage) and the duel ran afterwards. Screenshots:
+  `production/qa/evidence/2026-11-30-11-41-*_merge-qa-*.png`. The only console error is a missing `favicon.ico`.
+- **Prompt log:** [Merge the boss entrance into the online branch](prompt-log.md#merge-boss-entrance-into-the-online-branch-freeze-on-the-server--2026-11-30--alvarofeher).
+
+### 2026-11-27 — Online: players who are out watch the others — alvarofeher — commit (pending)
+- **Type:** feature
+- **What changed:** online, a player who is out (or who beat the boss and waits) sees "WASHED OUT" for 2 s, then
+  watches another player still playing: their island, hearts, level, boss bar and screen shake. Q / E (or the
+  arrow keys) switch between the players still playing; a bar shows `WATCHING ANA 2/3  Q < > E  M MENU`. When the
+  watched player's run ends, the watcher sees the end for 1.5 s and moves on to the next one. Level-up cards and
+  the shop of the watched player never open on the watcher's screen. When the match ends, the usual winner screen
+  shows with the watcher's own numbers.
+- **Modules/files touched:** `src/shared/net/spectate.js` (new: who may watch, who can be watched, cycling),
+  `src/shared/net/messages.js` (`spectate` message and its check), `src/server/rooms/MatchRoom.js` (who watches
+  whom; each island is encoded once and sent to its owner and its watchers), `src/client/network/ColyseusTransport.js`
+  (the island on screen; the snapshot buffer starts over on a switch; no input while watching),
+  `src/client/network/spectatorList.js` (new), `src/client/scenes/GameScene.js`, `src/client/ui/Hud.js`,
+  `src/shared/config.js` (`net.spectateDelaySeconds`, `net.spectateSwitchSeconds`); tests in
+  `tests/unit/net/spectate*.test.js`, `tests/unit/net/messages.test.js`, `tests/integration/server/matchRoom.test.js`.
+- **Why:** a player who died early had nothing to do but wait for the winner screen.
+- **Evidence:** `production/qa/evidence/2026-11-27-16-02-*_spectate-*.png` (a real online match against 3 bots:
+  playing, washed out, watching, switching, the watched bot going out). 274 tests pass.
+- **Known limits:** the map's crushed rocks and ground debris are drawn from your own island, not the watched one.
+- **Prompt log:** [Spectating](prompt-log.md#online-spectating-for-players-who-are-out--2026-11-27--alvarofeher).
+
+### 2026-11-27 — Online: every island plays the whole run up to the Crab Emperor; solo works after online — alvarofeher — commit (pending)
+- **Type:** fix + rule change
+- **What changed:**
+  - Online, each island now plays the whole solo run: 5 rounds, then its own Crab Emperor. Before,
+    the match ended for everyone as soon as only one player was alive (often during round 1), and
+    online islands skipped the final boss.
+  - A player who dies or leaves is out; the others play on. The match ends once every run is over.
+    Winner: whoever beat the boss (most kills if several); if nobody did, whoever lasted longest.
+    Alone, only beating the boss wins. Beating the boss first shows "YOU SURVIVED! Waiting for the others".
+    (The PvP final can later go between "every run is over" and the winner.)
+  - "Start run" after an online match starts a normal solo run again.
+- **Modules/files touched:** `src/shared/sim/match.js` (no `finale: 'external'`, `checkFinished` and
+  `pickWinner` replace `checkLastAlive`, summary field `bossBeaten` replaces `wavesDone`),
+  `src/server/rooms/schema.js`, `src/server/rooms/MatchRoom.js`, `src/client/ui/Hud.js`,
+  `src/client/scenes/MenuScene.js`, `src/client/scenes/GameScene.js`, `src/client/ui/PauseMenu.js`,
+  `tests/unit/sim/match.test.js`, `tests/integration/server/matchRoom.test.js`.
+- **Why:** the "last alive wins at once" rule came from the first online design (a shared PvP match);
+  with one solo run per island it cut runs short. The solo bug: Phaser reuses a scene's last start data
+  when `scene.start('Game')` gets none, so the menu restarted the game in online mode with the closed room.
+- **Prompt log:** [Ends after one round; no solo after online](prompt-log.md#bug-it-finishes-after-one-round--2026-11-27--alvarofeher).
+
+### 2026-11-27 — Fix: online the screen froze while shopping or picking cards — alvarofeher — commit (pending)
+- **Type:** fix
+- **What changed:** while your island is frozen (salesman or card choice), the screen now keeps
+  updating: a purchase shows at once, and the second card choice of a double level-up replaces the first.
+- **Modules/files touched:** `src/shared/net/snapshot.js` (each snapshot also carries the server's
+  clock), `src/server/rooms/MatchRoom.js`, `src/client/network/ColyseusTransport.js`,
+  `tools/bench-bandwidth.js`, `tests/unit/net/frozenIsland.test.js` (new), `tests/unit/net/snapshot.test.js`.
+- **Why:** snapshots were stamped with the island's own time, which stops while it is frozen. The
+  client drops a snapshot that is not newer than the last one (a late duplicate), so it dropped every
+  update while you shopped. Bug introduced by the merge below. The client now orders snapshots by the
+  server's clock and animates with the island's time.
+- **Prompt log:** [It gets frozen](prompt-log.md#bug-it-gets-frozen--2026-11-27--alvarofeher).
+
+### 2026-11-27 — Online meets main: salesman, menu and graphics online; one clock per island — alvarofeher — commit (pending)
+- **Type:** feature (merge of `main` into `tryingOnline`)
+- **What changed:**
+  - Online play now has everything from `main`: the salesman, coins and hearts, the start menu,
+    settings, music, the pause menu and the graphics upgrade. Solo plays exactly as on `main`.
+  - **Each island has its own clock.** Picking a level-up card or talking to the salesman freezes
+    only your own island, as in solo; the other players keep playing. The 10-second card auto-pick is gone.
+  - Players can now be in different rounds. Whoever finishes the waves first sees "waiting for the
+    other players"; the match moves on once everyone has finished or is out.
+  - The salesman's "How is everyone?" table and the HUD list show each player's own round.
+  - Flow: the start menu has **Play online**, which opens the lobby; the lobby's "Play solo" became
+    "Back to menu". `?online` opens the lobby straight away (`?online&fast` for a 100 s online match);
+    a `?room=CODE` link still does.
+  - Online the pause menu says the game does not stop, has no restart, and "Leave the match" leaves the room.
+- **Modules/files touched:** `src/shared/sim/` (`world.js`, `match.js`, `systems/spawner.js`,
+  `systems/cards.js`), `src/shared/net/` (`snapshot.js`, `messages.js`), `src/server/rooms/`
+  (`MatchRoom.js`, `schema.js`), `src/client/network/ColyseusTransport.js`, `src/client/scenes/`
+  (`GameScene.js`, `BootScene.js`, `MenuScene.js`, `LobbyScene.js`, `main.js`), `src/client/ui/`
+  (`Hud.js`, `CardScreen.js`, `PauseMenu.js`, `LobbyOverlay.js`), `src/client/devOptions.js`,
+  `src/shared/config.js` (removed `net.cardTimeoutSeconds`), tests in `tests/unit/` and
+  `tests/integration/server/` (`cardTimeout.test.js` replaced by per-island tests in `match.test.js`).
+- **Why:** the two branches had grown apart (7 files in conflict). The online branch shared one clock
+  between all islands, so it could never pause, which clashed with `main`'s salesman, which pauses the
+  game. Since every player is on their own island, nothing needs a shared clock.
+- **Evidence:** 255 tests pass (`npm run smoke`); a two-browser online match was played headless and
+  captured in `production/qa/evidence/2026-11-27-13-4*_m5-merge-*.png` (shop and card choice frozen
+  on one island while the other ran on; host in round 1 while the guest was in round 2).
+- **Prompt log:** [Merge main into the online branch](prompt-log.md#merge-main-into-the-online-branch-one-clock-per-island--2026-11-27--alvarofeher).
+
+### 2026-11-25 — Play with friends over the internet (`npm run online`) — alvarofeher — commit 2c43ab1
+- **Type:** feature
+- **What changed:** `npm run online` starts the game server, the client and a free Cloudflare quick
+  tunnel, then prints a public `https://….trycloudflare.com` link. Anyone on any network opens it and
+  joins the room. The browser now reaches the game server through `/colyseus` on the page's own
+  address, so localhost, Wi-Fi and tunnel all use the same code path.
+- **Modules/files touched:** `vite.config.js` (proxy, `allowedHosts`, `host`, `strictPort`),
+  `src/client/network/serverUrl.js` (new, moved out of `LobbyScene`), `src/shared/config.js`
+  (`net.proxyPath`), `tools/online.js` (new), `package.json` (`online`),
+  `tests/unit/net/serverUrl.test.js` (new), `README.md`.
+- **Why:** before this, only players on the same Wi-Fi could join, and university Wi-Fi often blocks
+  devices from talking to each other.
+- **Prompt log:** [Play across the internet with a Cloudflare tunnel](prompt-log.md).
+
+### 2026-11-25 — Play online in the browser: menu, lobby, room codes, own island each — alvarofeher — commit 2c43ab1
+- **Type:** feature
+- **What changed:**
+  - The game now opens on a menu: play solo, create a room, or join one with a 4-character code
+    or a `?room=CODE` link. Solo dev shortcuts (`?round=3`, `?boss`…) still skip the menu.
+  - The lobby lists the players; only the host sees Add bot, Remove bot and Start.
+  - Online, each player plays their own island, drawn from server snapshots 20 times per second
+    and smoothed between them. The HUD lists the other players (name, level, or OUT).
+  - Card choices don't pause online: shorter cards along the bottom edge, with an auto-pick countdown.
+  - End screens: "WASHED OUT" when you are out, then "YOU WIN!" or "<NAME> WINS" for everyone.
+    R returns to the menu.
+- **Modules/files touched:** `src/client/` (new `LobbyScene`, `ColyseusTransport`, `SnapshotBuffer`,
+  `LobbyOverlay`; changed `GameScene`, `Hud`, `CardScreen`, pixel font), `src/shared/net/snapshot.js`
+  (new), `src/server/` (snapshots, match length in the room state), `src/shared/sim/systems/damage.js`,
+  `tools/bench-bandwidth.js`, `package.json` (`dev:lan`, `bench:bandwidth`).
+- **Why:** milestone 5, online prompt v2, step 3.
+- **Fixed on the way (found by playing in the browser, not by the tests):**
+  - The guest's timer showed the 5-minute match while the host's `?fast` match lasted 100 s.
+    The server now sends the match length.
+  - Every player was disconnected a few seconds after the match ended (see the prompt log).
+  - A player who died with a card choice open kept seeing the cards over the end screen.
+  - Each fix has a regression test, seen failing first.
+- **Evidence:** 191 tests pass. Two headless Chrome tabs created and joined a room by code and started the
+  match. Both showed the same clock and the same timer, with different enemies, and entered round 2 on the
+  same tick (20.25 s). Choosing a card did not stop the clock, and pressing 1 picked the card. After the
+  match both stayed connected and saw the same winner. No console errors. Bandwidth per client, measured on
+  the bytes Colyseus sends (`npm run bench:bandwidth`): 13 KB/s in round 1, 38 KB/s in round 5, 97 KB/s
+  worst case. Screenshots: `production/qa/evidence/2026-11-25-19-5*_m5-*` (the `m5-bug-*` ones show
+  the bugs before the fixes).
+- **Prompt log:** [v2 run: step 3](prompt-log.md#multiplayer-v2-run-step-3-browser-client--2026-11-25--alvarofeher).
+
+### 2026-11-25 — Online server: own arenas on one shared clock, plus test bots — alvarofeher — commit 2c43ab1
+- **Type:** feature
+- **What changed:** a game server (`npm run server`, port 2567). A host creates a room with a 4-character
+  code, others join with it, and the host starts with 2 to 6 players (bots count). Every player gets
+  their own arena on the server, and all arenas read one match clock, so everyone is in the same round.
+  Online, a card choice no longer pauses the game: after 10 s a random card is picked. When at most one
+  player is alive the match ends. The host can add bots (`bots: N`), which walk randomly and pick random
+  cards. Not playable in the browser yet: the client side is step 3. Solo is unchanged.
+- **Modules/files touched:** `src/server/` (new), `src/shared/sim/match.js` (new), `src/shared/net/` (new),
+  `src/shared/sim/systems/` (cards, spawner, damage: new options, solo defaults unchanged),
+  `src/shared/config.js` (`net` section), `tools/`, `vitest.config.js`, `package.json` (Colyseus 0.18,
+  Node 22 or newer).
+- **Why:** milestone 5, online prompt v2, step 2.
+- **Evidence:** 179 tests pass (134 old, 37 new unit tests, 8 tests against a real server over
+  WebSockets). Four rules were broken on purpose (shared clock, no pause, timeout, last alive) and the tests
+  caught each one. Server cost: 6 arenas with 462 enemies take 0.60 ms per tick on average, 1.50 ms at the
+  99th percentile; the budget is 16.67 ms (`npm run bench:server 6 5 stress`).
+- **Prompt log:** [v2 run: plan and server](prompt-log.md#multiplayer-v2-run-plan-step-1-and-server-step-2--2026-11-25--alvarofeher).
+
+### 2026-11-27 — Boss entrance animation, second version — alvarofeher — commit (pending)
+- **Type:** assets
+- **What changed:** the boss entrance now uses the second generated version of the animation, which has a new,
+  more muscular and menacing Crab Emperor portrait. Same timing, banner and titles; the game still freezes while it plays.
+- **Modules/files touched:** `assets/animations/crab_intro_animation 3/` (new), `src/client/ui/BossIntroCutscene.js`
+  (reads the new frames). The first version in `assets/animations/crab_intro_animation/` is no longer used.
+- **Why:** the team preferred the new portrait.
+- **Evidence:** `production/qa/evidence/2026-11-27-15-29-*_new-boss-intro-*.png`.
+- **Prompt log:** [Boss entrance animation, second version](prompt-log.md#art-boss-entrance-animation-second-version--2026-11-27--alvarofeher).
+
+### 2026-11-27 — Generated entrance animation for the Crab Emperor — alvarofeher — commit c4217a1
+- **Type:** feature, assets
+- **What changed:** when the final boss appears, a generated 3-second animation (portrait, banner, "CRAB EMPEROR -
+  TYRANT OF THE TIDE") plays over the game. The game is frozen while it plays and the boss music keeps running.
+  After the last frame it fades out (0.3 s) and play resumes. It replaces the old letterbox name card.
+- **Modules/files touched:** `assets/animations/crab_intro_animation/` (new: 90 overlay frames, a preview set with
+  the game baked in, and separate layers), `src/client/ui/BossIntroCutscene.js` (new),
+  `src/client/scenes/GameScene.js`, `src/client/scenes/BootScene.js` (loads the frames), `src/client/gfx/boss.js`
+  (old card removed), `src/shared/config.js` (`finalBoss.introCutscene`), `tests/unit/ui/bossIntro.test.js`.
+- **Why:** a stronger boss entrance, made with a generated animation instead of code-drawn shapes.
+- **Evidence:** `production/qa/evidence/2026-11-27-15-18-*_boss-intro-*.png` (during and after). The game time
+  stayed at 3.017 s for the whole animation and moved on once it ended.
+- **Prompt log:** [Boss entrance animation](prompt-log.md#art-generated-entrance-animation-for-the-crab-emperor--2026-11-27--alvarofeher).
+
+### 2026-11-27 — Comic "HIT!" pop-up on player damage — alvarofeher — commit ea6cee5
+- **Type:** feature
+- **What changed:** when a player takes damage, a bold white comic-style "HIT!" pops up next to them with a
+  random tilt, then floats up and fades after about half a second.
+- **Modules/files touched:** `src/client/art/hitText.js` (new), `src/client/systems/EffectsSystem.js`,
+  `src/client/scenes/BootScene.js`, `src/client/scenes/GameScene.js`, `src/shared/config.js`
+  (`display.hitText` timings and offsets), `tests/unit/art/hitText.test.js`.
+- **Why:** hits were easy to miss among the sparks and screen shake.
+- **Evidence:** `production/qa/evidence/2026-11-27-14-53-3*_hit-text-*.png` (the `14-52-*` shots are the first attempt).
+- **Prompt log:** [Comic "HIT!" pop-up](prompt-log.md#juice-comic-hit-pop-up-when-the-hero-is-hit--2026-11-27--alvarofeher).
+
 ### 2026-11-27 — Rename the game to Claw Survival — brandocorti — commit aa3cb0a
 - **Type:** refactor
 - **What changed:** the working title `[GAME TITLE]` is now **Claw Survival**: main menu title, browser tab title,
