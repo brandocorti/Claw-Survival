@@ -1,117 +1,97 @@
-// Buff pickups: periodic arena spawns on reachable sand and collection on touch.
+// Coins and hearts dropped by enemies, and the movement shared with XP gems:
+// pop out, slow down, then fly to a nearby player.
 import { createPickup } from '../entities/pickup.js';
-import { boxBlocked } from '../map.js';
-import { EPSILON } from '../math.js';
-import { applyEffect } from './effects.js';
+import { openSpotNear } from '../map.js';
 
-const PICKUP_CLEARANCE_RADIUS = 5;
-
-/**
- * Spawns a pickup at (x, y) and emits pickupSpawned.
- * @param {object} world
- * @param {string} effectId
- * @param {number} x
- * @param {number} y
- * @param {number} [lifetime]
- * @returns {import('../entities/pickup.js').Pickup}
- */
-export function spawnPickup(world, effectId, x, y, lifetime = world.config.pickups?.lifetime ?? 18) {
-  const pickup = createPickup(world.nextId++, effectId, x, y, lifetime);
-  world.pickups.push(pickup);
-  world.events.push({ type: 'pickupSpawned', id: pickup.id, effectId, x, y });
-  return pickup;
+/** Random pop-out velocity. */
+export function popVelocity(rng) {
+  const angle = rng.range(0, Math.PI * 2);
+  const speed = rng.range(20, 55);
+  return { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed };
 }
 
 /**
- * Finds a reachable walkable sand spot near a random living player.
+ * Rolls an enemy's loot: a coin with drops.coinChance (bosses drop a fixed number),
+ * and a heart with drops.heartChance.
  * @param {object} world
- * @returns {{ x: number, y: number } | null}
+ * @param {import('../entities/enemy.js').Enemy} enemy
  */
-export function findPickupSpot(world) {
-  const { map, rng, config } = world;
-  const alive = world.players.filter((p) => p.alive);
-  if (alive.length === 0) return null;
-
-  world.flowField.update(alive);
-  const anchor = alive[rng.int(0, alive.length - 1)];
-  const minD = config.pickups?.minDistance ?? 60;
-  const maxD = config.pickups?.maxDistance ?? 170;
-  const ok = (x, y) =>
-    !boxBlocked(map, x, y, PICKUP_CLEARANCE_RADIUS, 'walk') && world.flowField.stepsAt(x, y) !== 0xffff;
-
-  for (let attempt = 0; attempt < 24; attempt++) {
-    const angle = rng.range(0, Math.PI * 2);
-    const dist = rng.range(minD, maxD);
-    const x = anchor.x + Math.cos(angle) * dist;
-    const y = anchor.y + Math.sin(angle) * dist;
-    if (ok(x, y)) return { x, y };
-  }
-
-  const ts = map.tileSize;
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const x = (rng.int(0, map.width - 1) + 0.5) * ts;
-    const y = (rng.int(0, map.height - 1) + 0.5) * ts;
-    if (Math.hypot(x - anchor.x, y - anchor.y) >= minD * 0.5 && ok(x, y)) return { x, y };
-  }
-  return null;
+export function dropLoot(world, enemy) {
+  const { drops, enemies } = world.config;
+  const coins = enemies[enemy.type].coins ?? (world.rng.next() < drops.coinChance ? 1 : 0);
+  for (let i = 0; i < coins; i++) drop(world, 'coin', 1, enemy);
+  if (world.rng.next() < drops.heartChance) drop(world, 'heart', drops.heartHeal, enemy);
 }
 
-/**
- * Spawns timed buff pickups during waves, expires old ones, and collects on player touch.
- * @param {object} world
- * @param {number} dt
- */
+function drop(world, kind, value, at) {
+  const spot = openSpotNear(world.map, at.x, at.y);
+  const v = popVelocity(world.rng);
+  world.pickups.push(createPickup(world.nextId++, kind, value, spot.x, spot.y, v.vx, v.vy));
+}
+
+/** Moves coins and hearts and applies the ones that reach a player. */
 export function updatePickups(world, dt) {
-  const cfg = world.config.pickups;
-  const alive = world.players.filter((p) => p.alive);
+  // A heart stays on the ground while you are at full health.
+  const wants = (player, pickup) => pickup.kind !== 'heart' || player.health < player.maxHealth;
+  flyToPlayers(world, world.pickups, dt, wants, (player, pickup) => {
+    if (pickup.kind === 'coin') player.coins += pickup.value;
+    else player.health = Math.min(player.maxHealth, player.health + pickup.value);
+    world.events.push({ type: 'pickupCollected', playerId: player.id, kind: pickup.kind, x: player.x, y: player.y });
+  });
+}
 
-  if (world.spawning && world.match.phase === 'waves' && cfg?.pool?.length > 0 && alive.length > 0) {
-    world.pickupSpawnTimer -= dt;
-    if (world.pickupSpawnTimer <= EPSILON) {
-      world.pickupSpawnTimer = cfg.spawnInterval;
-      if (world.pickups.length < cfg.maxOnMap) {
-        const effectId = cfg.pool[world.rng.int(0, cfg.pool.length - 1)];
-        const spot = findPickupSpot(world);
-        if (spot) spawnPickup(world, effectId, spot.x, spot.y, cfg.lifetime);
-      }
-    }
-  }
-
-  const collectDist = world.config.player.radius + (cfg?.collectRadius ?? 9);
-  const collectDist2 = collectDist * collectDist;
-  const pickups = world.pickups;
+/**
+ * Moves everything in `list`; items that reach a player are passed to `take` and removed.
+ * @param {object} world
+ * @param {object[]} list - changed in place
+ * @param {number} dt
+ * @param {(player: object, item: object) => boolean} wants
+ * @param {(player: object, item: object) => void} take
+ */
+export function flyToPlayers(world, list, dt, wants, take) {
+  const cfg = world.config.xp;
+  const pickupDist = world.config.player.radius + 2;
   let kept = 0;
+  for (const item of list) {
+    let target = item.targetId ? world.players.find((p) => p.id === item.targetId && p.alive && wants(p, item)) : null;
+    target ??= nearestPlayerWithin(world, item, cfg.pickupRadius, wants);
+    item.targetId = target ? target.id : null;
 
-  for (let i = 0; i < pickups.length; i++) {
-    const p = pickups[i];
-    p.life -= dt;
-    if (p.life <= EPSILON) continue;
-
-    let collector = null;
-    for (const player of alive) {
-      const dx = player.x - p.x;
-      const dy = player.y - p.y;
-      if (dx * dx + dy * dy <= collectDist2) {
-        collector = player;
-        break;
+    if (target) {
+      const dx = target.x - item.x;
+      const dy = target.y - item.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      item.vx += (dx / dist) * cfg.magnetAcceleration * dt;
+      item.vy += (dy / dist) * cfg.magnetAcceleration * dt;
+      const speed = Math.hypot(item.vx, item.vy);
+      if (speed > cfg.magnetMaxSpeed) {
+        item.vx *= cfg.magnetMaxSpeed / speed;
+        item.vy *= cfg.magnetMaxSpeed / speed;
       }
+    } else {
+      const drag = Math.pow(0.02, dt); // the pop-out stops within about 1 s
+      item.vx *= drag;
+      item.vy *= drag;
     }
+    item.x += item.vx * dt;
+    item.y += item.vy * dt;
 
-    if (collector) {
-      p.collected = true;
-      applyEffect(world, collector, p.effectId);
-      world.events.push({
-        type: 'pickupCollected',
-        id: p.id,
-        playerId: collector.id,
-        effectId: p.effectId,
-        x: p.x,
-        y: p.y,
-      });
-      continue;
-    }
-
-    pickups[kept++] = p;
+    if (target && Math.hypot(target.x - item.x, target.y - item.y) <= pickupDist) take(target, item);
+    else list[kept++] = item;
   }
-  pickups.length = kept;
+  list.length = kept;
+}
+
+function nearestPlayerWithin(world, item, radius, wants) {
+  let best = null;
+  let bestD = radius;
+  for (const p of world.players) {
+    if (!p.alive || !wants(p, item)) continue;
+    const d = Math.hypot(p.x - item.x, p.y - item.y);
+    if (d <= bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
 }

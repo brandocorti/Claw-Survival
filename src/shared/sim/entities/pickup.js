@@ -1,36 +1,21 @@
-// Collectible timed buff pickups dropped on the arena sand.
+// Something dropped by an enemy that a player picks up: coins and hearts.
+// (XP gems are in gem.js; both move with systems/pickups.js.)
 
 /**
  * @typedef {object} Pickup
  * @property {number} id
- * @property {string} effectId - key into world.effectTypes and config.effects
+ * @property {'coin'|'heart'} kind
+ * @property {number} value - coins, or half hearts healed
  * @property {number} x
  * @property {number} y
  * @property {number} prevX
  * @property {number} prevY
- * @property {number} life - seconds before it despawns
- * @property {number} maxLife
- * @property {boolean} collected
+ * @property {number} vx
+ * @property {number} vy
+ * @property {string|null} targetId - player it is flying to
  */
 
-/**
- * @param {number} id
- * @param {string} effectId
- * @param {number} x
- * @param {number} y
- * @param {number} lifetime - seconds
- * @returns {Pickup}
- */
-export function createPickup(id, effectId, x, y, lifetime) {
-  return {
-    id,
-    effectId,
-    x,
-    y,
-    prevX: x,
-    prevY: y,
-    life: lifetime,
-    maxLife: lifetime,
-    collected: false,
-  };
+/** @returns {Pickup} */
+export function createPickup(id, kind, value, x, y, vx, vy) {
+  return { id, kind, value, x, y, prevX: x, prevY: y, vx, vy, targetId: null };
 }

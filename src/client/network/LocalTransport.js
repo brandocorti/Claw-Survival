@@ -2,7 +2,8 @@
 // From milestone 5, ColyseusTransport offers the same methods but gets the
 // world state from the server, so scenes do not care which one they use.
 import { createWorld, addPlayer, stepWorld, drainEvents } from '../../shared/sim/world.js';
-import { spawnPickup } from '../../shared/sim/systems/pickups.js';
+import { openSpotNear } from '../../shared/sim/map.js';
+import { spawnBuffPickup } from '../../shared/sim/systems/buffPickups.js';
 
 export class LocalTransport {
   /**
@@ -22,8 +23,9 @@ export class LocalTransport {
     this.localPlayerId = playerId;
     this.world = createWorld({ config, arena, seed });
     const player = addPlayer(this.world, playerId);
-    if (spawnStartPickup && config.pickups?.pool?.length > 0) {
-      spawnPickup(this.world, config.pickups.pool[0], player.x + 36, player.y);
+    if (spawnStartPickup && config.buffPickups?.pool?.length > 0) {
+      const spot = openSpotNear(this.world.map, player.x + 36, player.y);
+      spawnBuffPickup(this.world, config.buffPickups.pool[0], spot.x, spot.y);
     }
     // Dev shortcut (?cards=N): start with N level-ups to spend.
     player.level += startCards;
@@ -42,6 +44,8 @@ export class LocalTransport {
     this.accumulator = 0;
     this.pendingRoll = false;
     this.pendingPick = null;
+    this.pendingInteract = false;
+    this.pendingShop = null;
     /** 0..1: how far the render time is between the last two ticks. */
     this.alpha = 0;
   }
@@ -53,17 +57,24 @@ export class LocalTransport {
    */
   update(deltaMs, input) {
     const dt = 1 / this.config.sim.tickRate;
-    // A roll press is kept until a tick actually uses it (high refresh screens can
+    // A press is kept until a tick actually uses it (high refresh screens can
     // render a frame with zero ticks).
     if (input.roll) this.pendingRoll = true;
     if (input.pick != null) this.pendingPick = input.pick;
+    if (input.interact) this.pendingInteract = true;
+    if (input.shop) this.pendingShop = input.shop;
     this.accumulator += deltaMs / 1000;
 
     let ticks = 0;
     while (this.accumulator >= dt && ticks < this.config.sim.maxTicksPerFrame) {
-      stepWorld(this.world, { [this.localPlayerId]: { ...input, roll: this.pendingRoll, pick: this.pendingPick } }, dt);
+      const tickInput = {
+        ...input, roll: this.pendingRoll, pick: this.pendingPick, interact: this.pendingInteract, shop: this.pendingShop,
+      };
+      stepWorld(this.world, { [this.localPlayerId]: tickInput }, dt);
       this.pendingRoll = false;
       this.pendingPick = null;
+      this.pendingInteract = false;
+      this.pendingShop = null;
       this.accumulator -= dt;
       ticks++;
     }

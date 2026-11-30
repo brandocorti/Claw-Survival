@@ -131,6 +131,59 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
   rock impossible to hit, because rocks stop shots, so bosses crush rocks. The time spent stuck fell to
   0.1 to 0.3 s. The author played it and answered "ok perfect push it". Open question for milestone 8: how this duel fits with the final PvP of the original spec.
 
+### [Art] Milestone 4, first attempt (stopped) — 2026-11-25 — Esteban
+- **Goal:** the island art pass of the original spec.
+- **Tool/model:** Claude Code, Claude Opus 5.5, all art drawn in code.
+- **Prompt (exact):** "ok perfect push it and we can continue with phase 4", then, while the AI was
+  working: "stop, ill have a propper prompt with the art section and then ill pass it to you".
+- **Result:** a new island layout, a painted ground (rendered to an image, never seen in the game), and
+  untested code for props, lighting and particles. Set aside in a local git stash, not in the repository.
+- **Problem found:** the go-ahead gave no art direction beyond the spec, so the AI chose the style itself.
+- **Change made and why:** stopped by the author, who will write a dedicated art prompt.
+
+### [Gameplay] Salesman, money, hearts, menu and music — 2026-11-25 — Esteban
+- **Goal:** something to do between fights, a reason to collect drops, and a proper start to the game.
+- **Tool/model:** Claude Code, Claude Opus 5.5. Music: Suno and Google generative AI (see
+  `assets/audio/README.md`).
+- **Prompt (exact, with three songs attached):** "add a character that is a salesman and he can inform of
+  the status of the other players. mark it in the map somehow  you must interact with him with E to also
+  buy only one random buff roll. Add the posibility of enemies droping money randomly to trade later. Make
+  it balanced. Also that they can drop randomly hearts with a "low" rate. Add also a menu to start the run
+  with settings and things like that. Ill give to you the music of each phase."
+- **Result:** all of it ([changelog](changelog.md)).
+- **Problem found:** two ambiguities. "Only one random buff roll" was read as one per round, and the songs
+  were assigned to phases by their titles, since the AI cannot listen to them. "Make it balanced" had no
+  number: the AI's first guess for the drop rates nearly quintupled the bots' wins.
+- **Change made and why:** each effect was measured separately (hearts alone, shop alone), which showed
+  that hearts made the game easier far more than the shop, and the rates were set from that.
+- **Follow-up prompt (exact, in Spanish):** "hay 3 musicas diferentes, una para menú, pausa y salesman
+  (island pixel waves), para el juego normal (under the canopy), y por ultimo para el boss (claws of the
+  mangrove)" (there are 3 songs: one for menu, pause and salesman, one for the normal game, one for the
+  boss). The AI's guess from the titles was wrong for rounds 1-2, pause and salesman, and was replaced.
+
+### [Art] Graphics upgrade, M0 — 2026-11-25 — Esteban
+- **Goal:** apply the dedicated graphics prompt, one milestone at a time.
+- **Tool/model:** Claude Code, Claude Opus 5.5. The prompt itself was written with another AI session; its three
+  log entries are in `improved_graphics/prompt-log-entries.md` and still need the name of their author.
+- **Prompt (exact, with `improved_graphics.zip`):** "subelo a github and then graphics, make sure to use the
+  prompt in  GRAPHICS_UPGRADE_PROMPT.md", and later "completa el m0 y para ahi, continuare mañana" (finish M0
+  and stop there, I will continue tomorrow).
+- **Result:** M0 done ([changelog](changelog.md)).
+- **Problem found:** the AI had run ahead and drafted M1 to M3 before showing M0.
+- **Change made and why:** the draft was set aside in a git stash, unverified, and the project left at M0.
+
+### [Art] Graphics upgrade, M1 to M4 — 2026-11-25 — Esteban
+- **Goal:** the rest of the graphics prompt.
+- **Tool/model:** Claude Code, Claude Opus 5.5.
+- **Prompt (exact):** "continue now till the end of mx", read as "through the last milestone".
+- **Result:** 15 upgrades ported from the reference code ([changelog](changelog.md)).
+- **Problem found:** the reference was made for an older version. The bigger boss could not be hit at its edge,
+  the victory screen hid the death sequence, the wreck stood on the salesman, bullets hid behind palm leaves,
+  and the first captures were not repeatable: the game ran before the harness started, and tweens read the
+  real clock.
+- **Change made and why:** each was fixed while porting, and the new collision, art and flags got tests. Shipping
+  working reference code with target images made the result match far better than the earlier free attempt.
+
 ### [Gameplay] Phase 1: timed status effects and buff pickups — 2026-11-25 — Team
 - **Goal:** prioritize a brainstormed list of ~22 buffs, debuffs, and map/combat ideas against the current Milestone 3 architecture, then plan and implement Phase 1 (timed status-effect framework, attacker source tracking, and buff pickup loop).
 - **Tool/model:** Antigravity IDE (Gemini 4 Hydrogen for prioritization/planning, Gemini 4 Neon for execution).
@@ -164,6 +217,22 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
   - `docs-author` updated `changelog.md` and `prompt-log.md`.
 - **Problem found:** when multiple agents modify a shared codebase in parallel, simultaneous edits to central orchestrator files like `world.js`, `combat.js`, or `config.js` cause merge collisions and race conditions. Furthermore, client visual systems risk tightly coupling Phaser sprites with game state.
 - **Change made and why:** enforced a staged pipeline where authors wrote self-contained modules first, followed by single dedicated integrators (`sim-integrator`, `client-integrator`) who wired them into core loops. Used decoupled typed SimEvents and plain JSON data in `world` state, ensuring sim remains 100% pure JS and headless testable while completely isolating map/tileset files for the graphics team.
+
+### [Naming] Rename the game and the repo to Claw Survival — 2026-11-27 — brandocorti
+- **Goal:** replace the placeholder title `[GAME TITLE]` and the repository name `GEN_AI` with the final name,
+  everywhere.
+- **Tool/model:** Claude Code (Sonnet 5.5) in VS Code.
+- **Prompt** (originally in Italian, translated): "Can we change the name of the repo and the name of the game
+  everywhere to Claw Survival?"
+- **Result:** the agent searched the repo first, then asked two questions: which repo slug (answer:
+  `Claw-Survival`) and whether to touch the original prompt file (answer: leave it as it is). It then replaced the
+  names in the docs, `package.json`, the page title and the menu title.
+- **Problem found:** a blind find-and-replace would have rewritten history: the original prompt
+  (`prompts/game-prompt-v1.md`) and older changelog entries must keep the names they had at the time. The rename
+  was first done on the `deployment` branch; `main` had moved on and had two more places with the old name (the
+  menu title in `MenuScene.js` and the local-storage settings key), which a copy of the first change would have missed.
+- **Change made and why:** the agent searched `main` again instead of copying the diff, and applied the rename
+  there separately. It renamed the settings key too, for consistency, which resets saved settings once.
 
 ## Model limitations met so far (and how we handled them)
 

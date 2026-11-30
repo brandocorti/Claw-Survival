@@ -96,19 +96,6 @@ export const EFFECT_ICONS = {
     '.OWO...OWO.',
     '..OO...OO..',
   ],
-  heal: [
-    '...........',
-    '..RR...RR..',
-    '.RWRR.RRRR.',
-    '.RRRRRRRRR.',
-    '.RRRRRRRRR.',
-    '..RRRRRRR..',
-    '...RRRRR...',
-    '....RRR....',
-    '.....R.....',
-    '...........',
-    '...........',
-  ],
 };
 
 /** 15x15 glowing gold/sand crate-orb backdrop for buff pickups on the ground. */

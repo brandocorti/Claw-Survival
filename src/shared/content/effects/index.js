@@ -38,7 +38,6 @@ import { multiDirFire } from './multiDirFire.js';
 import { lifesteal } from './lifesteal.js';
 import { thorns } from './thorns.js';
 import { homing } from './homing.js';
-import { heal } from './heal.js';
 
 export const doubleXp = {
   name: 'Double XP',
@@ -57,5 +56,4 @@ export const EFFECT_TYPES = Object.freeze({
   lifesteal,
   thorns,
   homing,
-  heal,
 });

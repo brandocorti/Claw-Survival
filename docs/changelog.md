@@ -6,6 +6,85 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-11-27 — Rename the game to Claw Survival — brandocorti — commit aa3cb0a
+- **Type:** refactor
+- **What changed:** the working title `[GAME TITLE]` is now **Claw Survival**: main menu title, browser tab title,
+  README, how-to-play file, code guide and game brief. The GitHub repository is renamed from `GEN_AI` to
+  `Claw-Survival` (clone address and folder name in the docs updated; GitHub redirects the old address). The npm
+  package is now `claw-survival`. The settings key in the browser's local storage is now `claw-survival-settings`,
+  so everyone's saved settings (volume, etc.) reset once.
+- **Modules/files touched:** `src/client/scenes/MenuScene.js`, `src/client/settings.js`, `src/client/index.html`,
+  `src/README.md`, `README.md`, `HOW_TO_PLAY.txt`, `package.json`, `package-lock.json`, `design/game-brief.md`.
+- **Why:** the team chose the final name.
+- **Left unchanged on purpose:** `prompts/game-prompt-v1.md` (the original prompt, kept as written) and older
+  changelog entries, which still say `GEN_AI` because that was the name when they were written.
+- **Prompt log:** [Naming: rename the game and the repo](prompt-log.md)
+
+### 2026-11-25 — Graphics upgrade M3: the hero — Esteban — commit 80e5856
+- **Type:** feature, assets
+- **What changed:** redrawn hero (18×23, teal vest) with 4-frame walks, idle, blink, hurt face, tuck roll and
+  slingshot pull; white flash on a hit and a light flicker while invulnerable. Four example skins. The salesman
+  matches the new size.
+- **Modules/files touched:** `src/shared/art/hero.js`, `src/client/gfx/hero.js`, `src/client/entities/PlayerView.js`, `src/client/art/sprites.js`.
+- **Why:** H1 to H5 of the graphics prompt.
+- **Evidence:** `production/qa/evidence/*_gfx-m3-hero-sheet.png`.
+- **Prompt log:** [Graphics upgrade, M1 to M4](prompt-log.md#art-graphics-upgrade-m1-to-m4--2026-11-25--esteban).
+
+### 2026-11-25 — Graphics upgrade M2: the Crab Emperor — Esteban — commit 80e5856
+- **Type:** feature, assets
+- **What changed:** the final boss is an animated rig whose eyes follow you, with a warning on the ground for
+  each attack (cone, lane, circle and curved arms for the spiral), an entrance card, cracks below half health,
+  a death sequence that leaves its crown, and a framed health bar. Its radius grew from 15 to 22 to match the
+  art, and the victory screen waits for the death sequence. No aim brackets on bosses.
+- **Modules/files touched:** `src/shared/art/emperor.js`, `src/client/gfx/boss.js`, `src/client/ui/Hud.js`,
+  `src/client/entities/EnemyViews.js`, `src/shared/config.js`, `src/shared/sim/systems/`.
+- **Why:** V1 to V5 of the graphics prompt.
+- **Evidence:** `production/qa/evidence/*_gfx-m2-*.png`. Bots starting at round 5: 25 of 34 beat it with either radius.
+- **Prompt log:** [Graphics upgrade, M1 to M4](prompt-log.md#art-graphics-upgrade-m1-to-m4--2026-11-25--esteban).
+
+### 2026-11-25 — Graphics upgrade M1: environment — Esteban — commit 80e5856
+- **Type:** feature, assets
+- **What changed:** painted ground with rounded, animated shores and tall cliffs; palms, shipwreck, crates and
+  barrels; warm light, vignette, glows and cloud shadows; squash, debris that stays, scorch marks, footprints and
+  hit-stop; framed HUD with level pips and a ring under the player. The wreck, crates, barrels and palm trunks
+  block walking (not shots, spirits or bosses). The salesman moved next to the wreck. Bullets are drawn above props.
+- **Modules/files touched:** `src/client/gfx/`, `src/shared/sim/props.js`, `src/shared/sim/map.js`,
+  `src/shared/sim/flowField.js`, views, HUD.
+- **Why:** E1 to E5 of the graphics prompt.
+- **Evidence:** 195 unit tests pass. 60 FPS with 154 enemies and 782 enemy bullets (one player, weapon damage 0
+  and invulnerable so nothing died). Bots, 60 full matches: 24 wins, 18 before. Before/after:
+  `production/qa/evidence/*_gfx-before-f900.png`, `*_gfx-after-f900.png`. Not yet played by a person.
+- **Prompt log:** [Graphics upgrade, M1 to M4](prompt-log.md#art-graphics-upgrade-m1-to-m4--2026-11-25--esteban).
+
+### 2026-11-25 — Graphics upgrade M0: set-up — Esteban — commit 80e5856
+- **Type:** refactor
+- **What changed:** nothing visible. Graphics flags (all on; `?classic` turns them off), shared noise helpers,
+  and dev capture options `?capture`, `?script` and `?bosshp=N`. The prompt and its references are in
+  `improved_graphics/` (without the 30 MB of videos).
+- **Modules/files touched:** `src/client/gfx/`, `src/client/main.js`, `src/client/scenes/`, `src/shared/sim/hash.js`.
+- **Why:** first milestone of the graphics prompt. Status: [`graphics-upgrade.md`](graphics-upgrade.md).
+- **Evidence:** two captures of the same frame are identical pixel for pixel.
+- **Prompt log:** [Graphics upgrade, M0](prompt-log.md#art-graphics-upgrade-m0--2026-11-25--esteban).
+
+### 2026-11-25 — Salesman, money, hearts, start menu and music — Esteban — commit 3b93e08
+- **Type:** feature, assets
+- **What changed:** enemies sometimes drop coins and, rarely, hearts. A salesman, marked by a coin over
+  his head and a gold dot on the new minimap, is talked to with E: he shows every player's status and
+  sells one random ability per round (10 coins, 5 more each time). He leaves when the waves end. New
+  start menu, settings (volume, sound, shake, map, FPS, full screen; remembered), pause menu (Esc) and
+  music: Island Pixel Waves (menu, pause, salesman, victory), Under the Canopy (rounds) and Claws of the
+  Mangrove (final boss). Drops over water now land on reachable ground.
+- **Modules/files touched:** `src/shared/sim/systems/` (pickups, shop, damage, xp, cards), `src/shared/sim/map.js`,
+  `src/client/` (menu scene, pause, settings, shop panel, minimap, music), `assets/audio/`.
+- **Why:** requested by the author, with three songs.
+- **Evidence:** 168 unit tests pass; menus, shop, pause and music checked in the browser; screenshots
+  `production/qa/evidence/2026-11-25-17-*`. Balance, 60 bot matches per setting: a first guess (12% coins,
+  1.2% hearts) took wins from 7 to 34 of 40, so rates were cut to 4.5% and 0.2%, and spawn growth raised
+  from 0.3 to 0.36 per round. Bots reaching round 4: 36 before, 35 after; winning: 13 before, 18 after.
+  Complete runs average 41 coins, 2 hearts and 2 purchases. Not yet judged by a person.
+- **Known limits:** with no multiplayer yet (milestone 5), the status list only shows you.
+- **Prompt log:** [Salesman, money and menu](prompt-log.md#gameplay-salesman-money-hearts-menu-and-music--2026-11-25--esteban).
+
 ### 2026-11-25 — Phase 2+3: 5 timed pickup buffs, Shell shield & Bomb cannon cards, and Volcano eruptions — Team — commit e8ae537
 - **Type:** feature
 - **What changed:** added 5 timed pickup buffs (`totalShield` invulnerability, `multiDirFire` 4-way firing, `lifesteal` hit/kill threshold healing, `thorns` contact/boss/ranged counter-damage, and `homing` projectile steering) plus an instant Heart pickup (`heal`, +1 full heart) and `+1` half-heart heal on every XP level-up (`healOnLevelUp`); implemented 2 new card abilities (`orbitShield` rotating shell barrier blocking bullets at L1-L2 and reflecting them with `+1.0s` lifetime at L3-L4, `bombCannon` lobbed ballistic explosives bypassing rocks and triggering coconut chain reactions); added environmental `hazards.js` system simulating timed volcano warning rings, falling rocks, and crater impacts; integrated minimal placeholder pixel art, right-edge HUD effect labels, and typed SimEvents (`totalShieldBlocked`, `shieldBlocked`, `shieldReflected`, `thornsHit`, `lifestealHeal`, `bombLaunched`, `volcanoStarted`, `volcanoRockImpact`) with 0 changes to map/tileset files.

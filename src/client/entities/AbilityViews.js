@@ -1,5 +1,7 @@
 // Draws ability effects: coconuts circling players and burning ground.
 import { DEPTH } from '../systems/depth.js';
+import { GFX } from '../gfx/flags.js';
+import { addGlow } from '../gfx/lighting.js';
 import { orbitPositions } from '../../shared/content/abilities/orbitCoconuts.js';
 import { shieldPositions } from '../../shared/content/abilities/orbitShield.js';
 import { PALETTE as P, hexToInt } from '../art/palette.js';
@@ -54,8 +56,16 @@ export class AbilityViews {
         .setDepth(f.y - 1)
         .setFlipX(flicker)
         .setAlpha(Math.min(1, f.life * 3)); // fades out at the end
+      if (GFX.light) {
+        const glow = (image.glow ??= addGlow(this.scene, 0xff8a2a, 1.3, 0.5));
+        glow.setVisible(true).setPosition(Math.round(f.x), Math.round(f.y) - 3).setDepth(f.y - 2)
+          .setAlpha(Math.min(1, f.life * 3) * (flicker ? 0.5 : 0.4));
+      }
     });
-    for (let i = world.fires.length; i < this.fires.length; i++) this.fires[i].setVisible(false);
+    for (let i = world.fires.length; i < this.fires.length; i++) {
+      this.fires[i].setVisible(false);
+      this.fires[i].glow?.setVisible(false);
+    }
 
     const shieldCfg = this.config.abilities?.orbitShield;
     let shieldsUsed = 0;
@@ -99,7 +109,7 @@ export class AbilityViews {
 
       view.image.setVisible(true)
         .setPosition(Math.round(x), Math.round(y - 4 - arc))
-        .setDepth(y);
+        .setDepth(DEPTH.BULLET + 1);
       view.shadow.setVisible(true)
         .setPosition(Math.round(x), Math.round(y) + 2);
       view.target.setVisible(true)
@@ -132,7 +142,7 @@ export class AbilityViews {
         .setDepth(DEPTH.GROUND_FX);
       view.rock.setVisible(true)
         .setPosition(Math.round(h.x), rockY)
-        .setDepth(h.y);
+        .setDepth(DEPTH.BULLET + 2);
     });
     for (let i = hazards.length; i < this.hazards.length; i++) {
       this.hazards[i].ring.setVisible(false);

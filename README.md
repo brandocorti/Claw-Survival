@@ -1,4 +1,4 @@
-# [GAME TITLE] — island survival roguelike
+# Claw Survival — island survival roguelike
 
 *Working title.* A browser-based, top-down pixel-art roguelike: a group of castaways
 washes up on a tropical island, survives waves of crabs, coconuts, skeleton pirates and
@@ -9,7 +9,7 @@ Project for the **Generative AI and Language Models** course (UPM, 2026/27). The
 built with generative AI (Claude Code); the process is documented in
 [`docs/prompt-log.md`](docs/prompt-log.md) and [`docs/changelog.md`](docs/changelog.md).
 
-![Round 3 with the Crab King](production/qa/evidence/2026-11-19-19-22-40_m2-round3-crab-king.png)
+![A fight on the island](production/qa/evidence/2026-11-25-20-27-33_gfx-m1-fight.png)
 
 ## Status
 
@@ -18,8 +18,9 @@ built with generative AI (Claude Code); the process is documented in
 | 1 | Project setup, pixel-perfect test arena, move / shoot / roll | ✅ done |
 | 2 | Enemies, waves, rounds, XP gems, HUD (+ survivors-style auto-aim controls) | ✅ done |
 | 3 | Level-up cards: 8 stackable abilities | ✅ done |
-| 4 | Island art pass | next |
-| 5–12 | Multiplayer server, curses, Gulag, final PvP, AI messages, AI skins, audio, deployment | planned |
+| 4 | Graphics upgrade: environment, Crab Emperor, hero | ✅ done |
+| 5 | Multiplayer server and lobby | next |
+| 6–12 | Curses, Gulag, final PvP, AI messages, AI skins, audio, deployment | planned |
 
 Full plan: [`design/game-brief.md`](design/game-brief.md), section 9.
 
@@ -31,8 +32,8 @@ New to this? Follow the step-by-step guide in [`HOW_TO_PLAY.txt`](HOW_TO_PLAY.tx
 You need **Node.js 18.18 or newer** ([nodejs.org](https://nodejs.org), LTS).
 
 ```bash
-git clone https://github.com/brandocorti/GEN_AI.git
-cd GEN_AI
+git clone https://github.com/brandocorti/Claw-Survival.git
+cd Claw-Survival
 npm install          # once
 npm run dev          # then open http://localhost:5173
 ```
@@ -47,13 +48,15 @@ npm run smoke        # tests + production build into dist/
 | Key | Action |
 |---|---|
 | WASD / arrows | Move |
+| E | Talk to the salesman (gold dot on the map) |
+| Esc | Pause, settings |
 | Space | Dodge roll (brief invulnerability, short cooldown) |
 | — | Your slingshot fires **by itself** at the nearest enemy in sight |
 | Mouse or 1 / 2 / 3 | Pick a card when you level up (the game pauses) |
-| R | Try again after you die |
+| R / M | After the run: play again / menu |
 | F9 (dev) | Save a screenshot to `production/qa/evidence/` |
 
-### Dev shortcuts (add to the URL)
+### Dev shortcuts (add to the URL; they skip the start menu)
 
 | Option | Effect |
 |---|---|
@@ -62,6 +65,7 @@ npm run smoke        # tests + production build into dist/
 | `?boss` | Go straight to the final boss |
 | `?tough` | 10 hearts instead of 3 |
 | `?cards=5` | Start with 5 cards to pick |
+| `?classic` | The old graphics, for comparison |
 | `?seed=42` | Same enemy spawns every run |
 
 Example: <http://localhost:5173/?fast&round=3&tough> shows the Crab King within seconds.
@@ -100,4 +104,5 @@ framework in `.claude/` load. The milestones are driven with `/next` (see the br
   (`.claude/`, `CHANGELOG.md`, `UPGRADING.md`, `docs/`): MIT, see
   [`licenses/claude-code-game-studios.LICENSE`](licenses/claude-code-game-studios.LICENSE).
   Root `CHANGELOG.md` is the framework's; **ours is [`docs/changelog.md`](docs/changelog.md)**.
-- [Phaser 3](https://phaser.io) (MIT). All art so far is placeholder pixel art drawn in code; no external assets.
+- [Phaser 3](https://phaser.io) (MIT). All art so far is placeholder pixel art drawn in code.
+- Music: generated with AI, see [`assets/audio/README.md`](assets/audio/README.md).

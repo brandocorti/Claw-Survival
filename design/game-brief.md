@@ -1,4 +1,4 @@
-Make me a game: a browser-based, multiplayer, top-down pixel-art roguelike called "[GAME TITLE]" (working title), visually inspired by Enter the Gungeon but set on a tropical survival island.
+Make me a game: a browser-based, multiplayer, top-down pixel-art roguelike called "Claw Survival" (working title), visually inspired by Enter the Gungeon but set on a tropical survival island.
 
 You are acting as the lead game developer on a student team project. Build it step by step, keep the code clean and modular, and always keep the game runnable in a browser.
 
@@ -121,6 +121,8 @@ Bad perks (sent to another player, at least 6 to start). All are purple-themed a
 ==================================================
 5. SPECIAL RULES
 ==================================================
+
+Salesman, coins and hearts (ADDED 2026-11-25): enemies drop coins and, rarely, hearts. A salesman on the island (E) shows the status of all players and sells one random ability per round.
 
 Sabotage compensation:
 - The server tracks who sent each active bad perk.

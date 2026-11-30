@@ -356,11 +356,29 @@ describe('status effects', () => {
     });
   });
 
-  it('heal instant effect restores health up to maxHealth without staying in player.effects', () => {
-    const { world, player } = makeWorld();
-    player.health = 2;
-    applyEffect(world, player, 'heal');
-    expect(player.health).toBe(4);
+  it('instant effect invokes onApply without staying in player.effects', () => {
+    let applied = false;
+    const world = createWorld({
+      config: TEST_CONFIG,
+      arena: OPEN_ROOM,
+      spawning: false,
+      cards: false,
+      enemyTypes: TEST_ENEMY_TYPES,
+      effectTypes: {
+        ...EFFECT_TYPES,
+        testInstant: {
+          name: 'Instant',
+          kind: 'buff',
+          instant: true,
+          onApply() {
+            applied = true;
+          },
+        },
+      },
+    });
+    const player = addPlayer(world, 'p1');
+    applyEffect(world, player, 'testInstant');
+    expect(applied).toBe(true);
     expect(player.effects).toEqual([]);
   });
 });
