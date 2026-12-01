@@ -52,5 +52,6 @@ function offer(world, player) {
     return;
   }
   player.cardChoice = cards;
+  player.cardOpenedAt = world.time;
   world.events.push({ type: 'cardsOffered', playerId: player.id, cards });
 }

@@ -7,7 +7,7 @@ import { dropLoot } from './pickups.js';
 
 /**
  * @typedef {object} DamageSource
- * @property {'contact'|'bullet'|'explosion'|'hazard'} kind
+ * @property {'contact'|'bullet'|'explosion'|'hazard'|'pvp'} kind
  * @property {string|number|null} [attackerId]
  * @property {import('../entities/enemy.js').Enemy} [enemy]
  */
@@ -17,13 +17,17 @@ import { dropLoot } from './pickups.js';
  * @param {object} world
  * @param {import('../entities/player.js').Player} player
  * @param {number} amount - half hearts
- * @param {DamageSource | null} [source]
+ * @param {DamageSource | string | null} [source] - DamageSource or PvP attacker id string
  * @returns {boolean} true if the damage was applied
  */
 export function damagePlayer(world, player, amount, source = null) {
+  const normalizedSource = typeof source === 'string' ? { kind: 'pvp', attackerId: source } : source;
+  const isPvp = normalizedSource?.kind === 'pvp';
+
   if (!player.alive || amount <= 0) return false;
+  if (player.pveImmune && !isPvp) return false; // dev option for test bots
   if (player.stats?.invulnerable) {
-    world.events.push({ type: 'totalShieldBlocked', playerId: player.id, x: player.x, y: player.y, source });
+    world.events.push({ type: 'totalShieldBlocked', playerId: player.id, x: player.x, y: player.y, source: normalizedSource });
     return false;
   }
   if (player.invulnerableTime > 0) return false;
@@ -36,7 +40,7 @@ export function damagePlayer(world, player, amount, source = null) {
       player,
       effect,
       world.config.effects?.[effect.id],
-      { amount, source },
+      { amount, source: normalizedSource },
     );
   }
 
@@ -47,11 +51,12 @@ export function damagePlayer(world, player, amount, source = null) {
     player.alive = false;
     player.rolling = false;
     player.targetId = null;
+    player.cardChoice = null; // online a dead player's arena stops, so close the choice now
     clearEffects(world, player);
-    world.events.push({ type: 'playerDied', playerId: player.id, x: player.x, y: player.y, source, curseSources });
+    world.events.push({ type: 'playerDied', playerId: player.id, x: player.x, y: player.y, source: normalizedSource, curseSources });
   } else {
     player.invulnerableTime = world.config.player.hitInvulnerability;
-    world.events.push({ type: 'playerHit', playerId: player.id, x: player.x, y: player.y, health: player.health, source });
+    world.events.push({ type: 'playerHit', playerId: player.id, x: player.x, y: player.y, health: player.health, source: normalizedSource });
   }
   return true;
 }

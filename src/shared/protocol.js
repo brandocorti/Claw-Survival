@@ -42,6 +42,7 @@ export function createEmptyInput() {
  *   | { type: 'enemyDespawned', x: number, y: number }
  *   | { type: 'finalBossIntro' }
  *   | { type: 'matchWon' }
+ *   | { type: 'wavesOver' }
  *   | { type: 'bossSpawned', id: number, enemyType: string }
  *   | { type: 'effectApplied', playerId: string, effectId: string, kind: 'buff'|'debuff', duration: number, sourceId: string|null }
  *   | { type: 'effectExpired', playerId: string, effectId: string, kind: 'buff'|'debuff' }

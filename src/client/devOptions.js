@@ -8,6 +8,13 @@
 //   ?bosshp=N  multiplies the final boss's health (e.g. 0.6)
 //   ?classic, ?gfx=..., ?capture, ?script   see gfx/flags.js
 //   ?seed=N    fixed random seed (same enemy spawns every run)
+// Online (any of these opens the online lobby instead of the start menu; the last three
+// are sent to the server when you create a room):
+//   ?online      open the online lobby (e.g. ?online&fast for a 100 s online match)
+//   ?room=CODE   open the lobby with this room code filled in (the link a host shares)
+//   ?bots=N      add N test bots to the room
+//   ?botsTough   bots take no damage from enemies (so one person can reach the end)
+//   ?fast        also makes the online match 100 s
 // Returns a modified copy of the config; the original is never changed.
 
 /**
@@ -31,5 +38,33 @@ export function readDevOptions(baseConfig, search) {
     startAtBoss: params.has('boss'),
     spawnStartPickup: params.has('pickup'),
     seed,
+  };
+}
+
+/** Solo-only options: any of these in the URL skips the menu and starts solo, as before. */
+const SOLO_SHORTCUTS = ['solo', 'round', 'boss', 'tough', 'cards', 'pickup'];
+
+/**
+ * @param {string} search - window.location.search
+ * @returns {boolean} true if the URL asks for solo play straight away
+ */
+export function wantsSoloStraightAway(search) {
+  const params = new URLSearchParams(search);
+  return SOLO_SHORTCUTS.some((key) => params.has(key));
+}
+
+/**
+ * Options for creating an online room, from the URL.
+ * @param {string} search
+ * @param {number} maxBots
+ * @returns {{ bots: number, botsTough: boolean, fast: boolean, room: string | null }}
+ */
+export function readOnlineOptions(search, maxBots) {
+  const params = new URLSearchParams(search);
+  return {
+    bots: Math.max(0, Math.min(maxBots, Number(params.get('bots')) || 0)),
+    botsTough: params.has('botsTough'),
+    fast: params.has('fast'),
+    room: params.get('room'),
   };
 }

@@ -1,6 +1,9 @@
-// Solo PvE: survive the rounds on the beach clearing. WASD moves, Space rolls,
+// The arena: survive the rounds on the beach clearing. WASD moves, Space rolls,
 // the slingshot fires by itself at the nearest enemy, E talks to the salesman, Esc
-// pauses. After the run ends, R restarts and M goes back to the menu.
+// opens the pause menu.
+// Solo: LocalTransport runs the simulation here. After the run, R restarts and M goes to the menu.
+// Online: ColyseusTransport draws what the server sends. Your island is yours alone: picking a
+// card or shopping freezes it without affecting anyone else. After the match, R or M leaves the room.
 import * as Phaser from 'phaser';
 import { CONFIG } from '../../shared/config.js';
 import { BEACH_ARENA } from '../../shared/content/arenas/beach.js';
@@ -34,7 +37,9 @@ import { TILESET_KEY } from './BootScene.js';
 import { GFX, SCRIPTED, CAPTURE } from '../gfx/flags.js';
 import { Lighting } from '../gfx/lighting.js';
 import { Juice } from '../gfx/juice.js';
-import { emperorIntro, emperorDeath } from '../gfx/boss.js';
+import { emperorDeath } from '../gfx/boss.js';
+import { BossIntroCutscene } from '../ui/BossIntroCutscene.js';
+import { watchablePlayers } from '../network/spectatorList.js';
 
 /** Shortest time between two hit-stops, so chains of explosions do not stutter. */
 const HIT_STOP_GAP_MS = 500;
@@ -48,28 +53,43 @@ function scriptedInput(frame) {
   return { moveX, moveY, roll: frame % 170 === 0, pick: frame % 20 === 0 ? Math.floor(frame / 20) % 3 : null };
 }
 
+/** Stand-in player for the card screen when no choice may be shown. */
+const NO_CARD_CHOICE = Object.freeze({ cardChoice: null });
+/** Online, while the pause menu is open: nothing pressed (the island keeps running). */
+const STAND_STILL = Object.freeze({ moveX: 0, moveY: 0, roll: false, pick: null, interact: false, shop: null });
+
 export class GameScene extends Phaser.Scene {
   constructor() {
     super('Game');
   }
 
-  create() {
-    const { config, startRound, startCards, startAtBoss, spawnStartPickup, seed } = readDevOptions(
-      CONFIG,
-      window.location.search,
-    );
-    this.config = config;
+  /**
+   * @param {{ mode?: 'solo' | 'online', transport?: import('../network/ColyseusTransport.js').ColyseusTransport }} [data]
+   */
+  create(data = {}) {
+    this.online = data.mode === 'online';
+    if (this.online) {
+      this.transport = data.transport;
+      this.config = this.transport.config;
+    } else {
+      const { config, startRound, startCards, startAtBoss, spawnStartPickup, seed } = readDevOptions(
+        CONFIG,
+        window.location.search,
+      );
+      this.config = config;
+      this.transport = new LocalTransport({
+        // The classic look has no props, so they must not block the way either.
+        config,
+        arena: { ...BEACH_ARENA, props: GFX.props },
+        seed,
+        startRound,
+        startCards,
+        startAtBoss,
+        spawnStartPickup,
+      });
+    }
+    const config = this.config;
     const handHeight = config.player.handHeight;
-    this.transport = new LocalTransport({
-      // The classic look has no props, so they must not block the way either.
-      config,
-      arena: { ...BEACH_ARENA, props: GFX.props },
-      seed,
-      startRound,
-      startCards,
-      startAtBoss,
-      spawnStartPickup,
-    });
     const world = this.transport.world;
     const localId = this.transport.localPlayerId;
 
@@ -89,8 +109,11 @@ export class GameScene extends Phaser.Scene {
       shotHeight: handHeight,
       localPlayerId: localId,
       shake: (ms, intensity) => this.cameraSystem.shake(ms, intensity),
+      hitText: config.display.hitText,
     });
-    this.hud = new Hud(this, config, localId);
+    const room = this.online ? this.transport.room : null;
+    this.hud = new Hud(this, config, localId, { room });
+    this.bossIntro = new BossIntroCutscene(this, config.finalBoss.introCutscene);
     this.lighting = GFX.light ? new Lighting(this, config.display, world.map) : null;
     this.juice = GFX.juice ? new Juice(this, world.map, localId) : null;
     /** Frames left with the picture frozen (the simulation keeps running). */
@@ -101,7 +124,9 @@ export class GameScene extends Phaser.Scene {
     this.minimap = new Minimap(this, world.map, config.display);
     this.cardScreen = new CardScreen(this, config);
     this.shopPanel = new ShopPanel(this, config);
-    this.pauseMenu = new PauseMenu(this, config.display);
+    this.pauseMenu = this.online
+      ? new PauseMenu(this, config.display, { online: true, onQuit: () => this.backToMenu() })
+      : new PauseMenu(this, config.display);
     this.targetMark = this.add.image(0, 0, 'targetMark').setDepth(DEPTH.FX).setVisible(false);
 
     this.fpsText = addPixelText(this, config.display.width - 4, 38, '')
@@ -110,11 +135,34 @@ export class GameScene extends Phaser.Scene {
     this.lastInput = { moveX: 0, moveY: 0, roll: false };
 
     this.input.keyboard.on('keydown-R', () => {
-      if (this.runIsOver() && !this.pauseMenu.isOpen) this.scene.restart();
+      if (!this.runIsOver() || this.pauseMenu.isOpen) return;
+      if (this.online) this.backToMenu();
+      else this.scene.restart({ mode: 'solo' });
     });
     this.input.keyboard.on('keydown-M', () => {
-      if (this.runIsOver() && !this.pauseMenu.isOpen) this.scene.start('Menu');
+      if (!this.runIsOver() || this.pauseMenu.isOpen) return;
+      if (this.online) this.backToMenu();
+      else this.scene.start('Menu');
     });
+    if (this.online) {
+      // Once out: Q / E (or the arrow keys) watch the previous / next player still playing.
+      /** Seconds since our own run ended (online), for the spectator delay. */
+      this.outFor = 0;
+      /** Seconds until we ask the server again, if a request found nobody. */
+      this.spectateRetry = 0;
+      /** Whose island the views show, to clear them when it changes. */
+      this.shownIsland = null;
+      const watch = (step) => {
+        if (this.pauseMenu.isOpen || !this.ownRunOver() || room.state.phase === 'over') return;
+        this.transport.spectate(step);
+      };
+      for (const key of ['Q', 'LEFT']) this.input.keyboard.on(`keydown-${key}`, () => watch(-1));
+      for (const key of ['E', 'RIGHT']) this.input.keyboard.on(`keydown-${key}`, () => watch(1));
+      // The server closed the room or the connection dropped (reconnecting is step 6).
+      this.onRoomLeave = () => this.scene.start('Lobby', { error: 'Disconnected from the game server.' });
+      room.onLeave(this.onRoomLeave);
+      this.events.once('shutdown', () => room.onLeave.remove(this.onRoomLeave));
+    }
     this.input.keyboard.on('keydown-ESC', (event) => {
       if (event.repeat) return;
       if (this.pauseMenu.isOpen) this.pauseMenu.close();
@@ -126,12 +174,17 @@ export class GameScene extends Phaser.Scene {
       this.game.loop.sleep(); // the capture harness steps the frames itself
       window.__ready = true;
     }
-    installEvidenceHotkey(this, 'm4-graphics');
+    installEvidenceHotkey(this, this.online ? 'm5-online' : 'm4-graphics');
     if (import.meta.env.DEV) window.__scene = this; // for debugging in the console
   }
 
+  /** True once the local player is out, or the run (solo) or the match (online) is decided. */
   runIsOver() {
-    return !this.transport.getLocalPlayer().alive || this.transport.world.match.phase === 'won';
+    if (this.online && this.ownRunOver()) return true;
+    const local = this.transport.getLocalPlayer();
+    if (!local) return false; // online, before the first snapshot (or while watching someone)
+    if (!local.alive || this.transport.world.match.phase === 'won') return true;
+    return this.online && this.transport.room.state.phase === 'over';
   }
 
   /** Moves every sprite to where the simulation says it is. */
@@ -150,7 +203,8 @@ export class GameScene extends Phaser.Scene {
     this.pickupViews.sync(world.pickups, alpha, world.time);
     this.buffPickupViews.sync(world.buffPickups, alpha, world.time);
     const open = shopIsOpen(world);
-    this.vendorView?.update({ open, near: nearVendor(world, local) && !local.shopOpen, time: this.time.now / 1000 });
+    const near = nearVendor(world, local) && !local.shopOpen && !(this.online && this.transport.spectating);
+    this.vendorView?.update({ open, near, time: this.time.now / 1000 });
     this.abilityViews.sync(world, alpha, this.transport.renderTime);
     const hidden = world.enemies.filter((e) => e.boss);
     if (local.alive) hidden.push(local);
@@ -165,9 +219,10 @@ export class GameScene extends Phaser.Scene {
     this.hud.handle(events);
     for (const e of events) {
       if (e.type === 'shot') this.playerViews.get(e.playerId)?.onShot();
+      // The simulation holds the island while this plays (world.cutsceneLeft), whatever the look.
+      if (e.type === 'bossSpawned' && e.enemyType === 'crabEmperor') this.bossIntro.play();
       if (!GFX.boss) continue;
       if (e.type === 'bossSpawned' && e.enemyType === 'crabEmperor') {
-        emperorIntro(this, this.config.display);
         this.camFocus = { id: e.id, until: world.time + 1.8 };
         this.cameraSystem.shake(600, 0.006);
       } else if (e.type === 'enemyDied' && e.enemyType === 'crabEmperor') {
@@ -196,26 +251,48 @@ export class GameScene extends Phaser.Scene {
     if (SCRIPTED) input = scriptedInput(this.frame);
     this.frame++;
     this.lastInput = input;
-    // Solo: the pause menu freezes the game. (With other players it cannot, milestone 5.)
+    // Solo: the pause menu freezes the game. Online it cannot (the server runs the island):
+    // the player stands still, and snapshots keep coming in.
+    // The boss entrance freezes the island in the simulation itself (world.cutsceneLeft),
+    // so it holds solo and online alike; here the animation only plays on top.
     if (!this.pauseMenu.isOpen) this.transport.update(deltaMs, input);
+    else if (this.online) this.transport.update(deltaMs, STAND_STILL);
+    this.bossIntro.update(this.pauseMenu.isOpen && !this.online ? 0 : dt);
+    const frozen = this.pauseMenu.isOpen || this.bossIntro.isPlaying;
 
-    // 2. Simulation -> visuals
+    // 2. Simulation -> visuals (online: nothing to draw until the first snapshot).
+    // `local` is the player on screen: ours, or (online, once out) the one we watch.
     const world = this.transport.world;
     const alpha = this.transport.alpha;
-    const local = this.transport.getLocalPlayer();
+    const spectating = this.online && this.transport.spectating;
+    const local = this.online ? this.transport.getViewedPlayer() : this.transport.getLocalPlayer();
+    if (!local) return;
+    const room = this.online ? this.transport.room : null;
+    if (this.online) {
+      this.updateSpectating(dt);
+      const island = this.transport.viewedPlayerId;
+      if (this.shownIsland !== null && island !== this.shownIsland) this.clearIslandViews();
+      this.shownIsland = island;
+      // Shakes, hearts and footprints follow the player on screen.
+      this.effects.localPlayerId = island;
+      this.hud.viewedPlayerId = island;
+      if (this.juice) this.juice.localPlayerId = island;
+    }
     // Hit-stop: the picture freezes for a few frames; the simulation does not.
     if (this.hitStop > 0) this.hitStop--;
     else this.syncViews(world, local, alpha, dt);
 
     const events = this.transport.drainEvents();
     this.handleEvents(events, world);
-    if (!world.paused && !this.pauseMenu.isOpen) this.juice?.update(dt, local);
+    if (!world.paused && !frozen) this.juice?.update(dt, local);
     this.lighting?.update(dt);
-    this.hud.update(world, local);
+    this.hud.update(world, local, { spectating });
     this.minimap.update(world, local, shopIsOpen(world), this.time.now / 1000);
-    this.cardScreen.update(local);
-    this.shopPanel.update(world, local);
-    music.play(musicFor(world.match, { paused: this.pauseMenu.isOpen, shopping: local.shopOpen }));
+    // No cards or shop once you are out or the match is decided (online the last snapshot can still hold one).
+    const choosing = local.alive && !spectating && room?.state.phase !== 'over';
+    this.cardScreen.update(choosing ? local : NO_CARD_CHOICE);
+    this.shopPanel.update(world, choosing ? local : { ...local, shopOpen: false });
+    music.play(musicFor(world.match, { paused: this.pauseMenu.isOpen, shopping: choosing && local.shopOpen }));
 
     // 3. Auto-aim target marker
     const target = local.targetId != null ? world.enemies.find((e) => e.id === local.targetId) : null;
@@ -236,7 +313,9 @@ export class GameScene extends Phaser.Scene {
         py = boss.y - 20;
       }
     }
-    this.cameraSystem.update(px, py, input.moveX, input.moveY, dt);
+    // No look-ahead from our keys on someone else's island, or while the boss entrance holds the game.
+    const lead = spectating || this.bossIntro.isPlaying ? STAND_STILL : input;
+    this.cameraSystem.update(px, py, lead.moveX, lead.moveY, dt);
 
     this.fpsText.setVisible(settings.showFps);
     this.fpsTimer -= dt;
@@ -244,5 +323,52 @@ export class GameScene extends Phaser.Scene {
       this.fpsTimer = 0.25;
       this.fpsText.setText(`FPS ${Math.round(this.game.loop.actualFps)}  ${world.enemies.length}`);
     }
+  }
+
+  /**
+   * Online: true once our own run is over (out, or the final boss beaten), from the
+   * room summary, which still knows while the snapshots show someone else's island.
+   */
+  ownRunOver() {
+    const me = this.transport.room.state?.players?.get(this.transport.localPlayerId);
+    return Boolean(me && (!me.alive || me.bossBeaten));
+  }
+
+  /**
+   * Online, once out: after config.net.spectateDelaySeconds, start watching the others
+   * (and ask again now and then if the first request found nobody).
+   */
+  updateSpectating(dt) {
+    const room = this.transport.room;
+    const out = room.state.phase === 'waves' && this.ownRunOver();
+    if (!out || this.transport.spectating) {
+      if (!out) this.outFor = 0;
+      return;
+    }
+    this.outFor += dt;
+    this.spectateRetry -= dt;
+    if (this.outFor < this.config.net.spectateDelaySeconds || this.spectateRetry > 0) return;
+    if (watchablePlayers(room.state.players, this.transport.localPlayerId).length === 0) return;
+    this.transport.spectate(1);
+    this.spectateRetry = 1;
+  }
+
+  /** The snapshots switched to another island: drop the sprites of the old one. */
+  clearIslandViews() {
+    for (const view of this.playerViews.values()) view.destroy();
+    this.playerViews.clear();
+    this.enemyViews.sync([], 1, 0);
+    this.bulletViews.sync([], 1);
+    this.gemViews.sync([], 1, 0);
+    this.pickupViews.sync([], 1, 0);
+    this.buffPickupViews.sync([], 1, 0);
+    this.camFocus = null;
+  }
+
+  /** Online: leave the room and return to the online lobby. */
+  backToMenu() {
+    this.transport.room.onLeave.remove(this.onRoomLeave);
+    this.transport.leave();
+    this.scene.start('Lobby', {}); // {}: not the last start data (e.g. an old error)
   }
 }

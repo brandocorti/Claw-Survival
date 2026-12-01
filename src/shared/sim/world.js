@@ -20,6 +20,7 @@ import { updateShop } from './systems/shop.js';
 import { updatePickups } from './systems/pickups.js';
 import { updateBuffPickups } from './systems/buffPickups.js';
 import { createEmptyInput } from '../protocol.js';
+import { EPSILON } from './math.js';
 import { ENEMY_TYPES } from '../content/enemies/index.js';
 import { ABILITY_TYPES } from '../content/abilities/index.js';
 import { EFFECT_TYPES } from '../content/effects/index.js';
@@ -37,6 +38,8 @@ const NO_INPUT = Object.freeze(createEmptyInput());
  * @param {object} [options.enemyTypes] - behaviour registry (tests can inject their own)
  * @param {object} [options.abilityTypes] - ability registry
  * @param {object} [options.effectTypes] - timed status effect registry
+ * @param {'boss'|'external'} [options.finale] - what happens when the waves end: the final boss duel (solo),
+ *   or stop and let the online match decide (it starts the PvP)
  */
 export function createWorld({
   config,
@@ -47,6 +50,7 @@ export function createWorld({
   enemyTypes = ENEMY_TYPES,
   abilityTypes = ABILITY_TYPES,
   effectTypes = EFFECT_TYPES,
+  finale = 'boss',
 }) {
   const map = parseArena(arena, config.display.tileSize);
   return {
@@ -58,8 +62,11 @@ export function createWorld({
     effectTypes,
     spawning,
     cards,
-    /** True while a player in this arena is choosing a card or shopping: nothing moves. */
+    finale,
+    /** True while a player in this arena is choosing a card or shopping, or the boss entrance plays: nothing moves. */
     paused: false,
+    /** Seconds the boss entrance still holds this arena (set when the final boss appears). */
+    cutsceneLeft: 0,
     tick: 0,
     time: 0,
     nextId: 1,
@@ -118,8 +125,16 @@ export function stepWorld(world, inputs, dt = 1 / world.config.sim.tickRate) {
     }
   }
 
-  // Level-up cards and the salesman. In PvE every player has their own arena, so freezing this
-  // world pauses the game for that player only.
+  // The final boss entrance holds the whole arena, input included, until its animation ends.
+  // It lives in the simulation (not the client) so the server freezes online islands too.
+  if (world.cutsceneLeft > EPSILON) {
+    world.cutsceneLeft -= dt;
+    world.paused = true;
+    return;
+  }
+
+  // Level-up cards and the salesman. Every player has their own arena with its own clock
+  // (online too), so freezing this world pauses the game for that player only.
   updateShop(world, inputs);
   updateCards(world, inputs);
   world.paused = world.players.some((p) => p.cardChoice || p.shopOpen);

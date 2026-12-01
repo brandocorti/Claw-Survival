@@ -20,6 +20,8 @@
  * @property {import('../../content/effects/index.js').ActiveEffect[]} effects - timed buffs and debuffs
  * @property {object} stats - derived numbers (damage, fireRate...), see systems/abilities.js
  * @property {string[]|null} cardChoice - ability ids on offer while a level-up is open
+ * @property {number} cardOpenedAt - world time when the current card choice opened (online: tells a new choice from the same one)
+ * @property {boolean} pveImmune - takes no damage from enemies, only from players (dev option for test bots)
  * @property {number} kills
  * @property {number} coins
  * @property {boolean} shopOpen - talking to the salesman
@@ -67,6 +69,8 @@ export function createPlayer(id, x, y, config) {
     effects: [],
     stats: null,
     cardChoice: null,
+    cardOpenedAt: 0,
+    pveImmune: false,
     kills: 0,
     coins: 0,
     shopOpen: false,

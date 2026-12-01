@@ -4,6 +4,9 @@
 // and from round to round; boss rounds add a mini-boss near their end.
 // When the time is up the enemies vanish and the final boss duel starts:
 //   phase 'waves' -> 'bossIntro' -> 'boss' -> 'won'
+// Online (world.finale 'external') the waves end in 'wavesOver' instead and the
+// match moves the survivors to the PvP arena. Every arena keeps its own clock (it stops
+// while that player picks a card or shops), so online players can be in different rounds.
 import { createEnemy, travelOf } from '../entities/enemy.js';
 import { boxBlocked } from '../map.js';
 import { clamp, EPSILON } from '../math.js';
@@ -46,6 +49,7 @@ export function updateSpawner(world, dt) {
   const m = world.match;
   if (!world.players.some((p) => p.alive)) return;
 
+  if (m.phase === 'wavesOver') return; // online: the match takes over from here
   if (m.phase !== 'waves') {
     updateFinalBoss(world, dt);
     return;
@@ -59,7 +63,8 @@ export function updateSpawner(world, dt) {
   m.elapsed += dt;
   m.roundElapsed += dt;
   if (m.elapsed >= config.match.durationSeconds - EPSILON) {
-    startFinalBossIntro(world);
+    if (world.finale === 'external') endWaves(world);
+    else startFinalBossIntro(world);
     return;
   }
   const len = roundLength(config);
@@ -124,15 +129,37 @@ function spawnBoss(world, type) {
   return boss;
 }
 
+/** Removes every enemy (with a puff for each) and every enemy bullet. */
+function clearEnemies(world) {
+  for (const e of world.enemies) world.events.push({ type: 'enemyDespawned', x: e.x, y: e.y });
+  world.enemies.length = 0;
+  clearEnemyBullets(world);
+}
+
+/** Online: time is up, the arena empties and waits for the match to start the PvP. */
+function endWaves(world) {
+  world.match.elapsed = world.config.match.durationSeconds;
+  world.match.phase = 'wavesOver';
+  clearEnemies(world);
+  world.events.push({ type: 'wavesOver' });
+}
+
+/**
+ * How long the final boss entrance holds the arena: frames / fps + fadeOutSeconds (0 if there is none).
+ * @param {object} config
+ */
+export function introCutsceneSeconds(config) {
+  const c = config.finalBoss.introCutscene;
+  return c ? c.frames / c.fps + c.fadeOutSeconds : 0;
+}
+
 /** Time is up: clear the field so the duel is one against one. */
 function startFinalBossIntro(world) {
   const { match: m, config } = world;
   m.elapsed = config.match.durationSeconds;
   m.phase = 'bossIntro';
   m.introLeft = config.finalBoss.introSeconds;
-  for (const e of world.enemies) world.events.push({ type: 'enemyDespawned', x: e.x, y: e.y });
-  world.enemies.length = 0;
-  clearEnemyBullets(world);
+  clearEnemies(world);
   for (const p of world.players) {
     if (p.alive) p.health = Math.min(p.maxHealth, p.health + config.finalBoss.healBefore);
   }
@@ -148,6 +175,7 @@ function updateFinalBoss(world, dt) {
     if (!boss) return; // no free spot this tick: try again on the next one
     m.bossId = boss.id;
     m.phase = 'boss';
+    world.cutsceneLeft = introCutsceneSeconds(config);
   } else if (m.phase === 'boss' && !world.enemies.some((e) => e.id === m.bossId)) {
     m.phase = 'won';
     clearEnemyBullets(world);

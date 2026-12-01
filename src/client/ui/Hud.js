@@ -1,11 +1,14 @@
 // Pixel-art HUD: XP bar across the top, level + hearts at the top left, round
 // in the middle, match timer, kills and coins at the top right, boss bar at the bottom,
 // owned ability icons on the left, round / boss banners, and the end screen (lost or won).
-import { addPixelText } from '../art/pixelFont.js';
+// Online it also lists the other players (name, round, level, or out) under the coins,
+// and says so when you have finished your waves and the others are still playing.
+import { addPixelText, toPixelText } from '../art/pixelFont.js';
 import { PALETTE as P, hexToInt } from '../art/palette.js';
 import { DEPTH } from '../systems/depth.js';
 import { GFX } from '../gfx/flags.js';
 import { xpToNextLevel } from '../../shared/sim/systems/xp.js';
+import { watchablePlayers, watchLabel } from '../network/spectatorList.js';
 
 const MAX_HEARTS_DRAWN = 14;
 const MARGIN = 4;
@@ -19,17 +22,27 @@ const EFFECT_LABELS = {
   thorns: 'THORNS',
   homing: 'HOMING',
 };
+/** Online: where the list of other players starts (under the timer, kills and coins). */
+const RIVALS_TOP = 40;
 
 export class Hud {
   /**
    * @param {Phaser.Scene} scene
    * @param {object} config - game config
    * @param {string} localPlayerId
+   * @param {{ room?: { state: object } }} [online] - the Colyseus room, for the other players and the winner
    */
-  constructor(scene, config, localPlayerId) {
+  constructor(scene, config, localPlayerId, { room = null } = {}) {
     this.scene = scene;
     this.config = config;
     this.localPlayerId = localPlayerId;
+    /** Whose island is on screen: ours, or (online, once out) the player we watch. */
+    this.viewedPlayerId = localPlayerId;
+    this.room = room;
+    /** @type {object[]} one text per other player (online) */
+    this.rivalTexts = [];
+    /** 'dead' | 'over' | 'won' | null: which end screen is showing */
+    this.endKind = null;
     this.w = config.display.width;
     this.h = config.display.height;
     const fixed = (obj) => obj.setScrollFactor(0).setDepth(DEPTH.HUD);
@@ -68,14 +81,16 @@ export class Hud {
         const last = e.round === this.config.rounds.count;
         this.showBanner(`ROUND ${e.round}`, last ? 'FINAL ROUND - HOLD ON!' : 'THE TIDE RISES');
       } else if (e.type === 'bossSpawned' && GFX.boss && e.enemyType === 'crabEmperor') {
-        // The entrance card (gfx/boss.js) introduces it instead of a banner.
+        // The entrance animation (ui/BossIntroCutscene.js) introduces it instead of a banner.
         this.showBanner('', '');
       } else if (e.type === 'bossSpawned') {
         const subtitle = e.enemyType === 'crabEmperor' ? 'ONE AGAINST ONE' : 'THE KING OF THE BEACH IS ANGRY';
         this.showBanner(`${BOSS_NAMES[e.enemyType]}!`, subtitle, P.enemyShot);
       } else if (e.type === 'finalBossIntro') {
         this.showBanner('TIME IS UP', 'THE BEACH GOES QUIET...', P.shotRim);
-      } else if (e.type === 'playerHit' && e.playerId === this.localPlayerId) {
+      } else if (e.type === 'wavesOver') {
+        this.showBanner('TIME IS UP', 'YOU SURVIVED THE WAVES', P.shotRim);
+      } else if (e.type === 'playerHit' && e.playerId === this.viewedPlayerId) {
         this.heartShakeUntil = this.scene.time.now + 250;
       }
     }
@@ -90,9 +105,10 @@ export class Hud {
 
   /**
    * @param {object} world
-   * @param {import('../../shared/sim/entities/player.js').Player} player
+   * @param {import('../../shared/sim/entities/player.js').Player} player - the player on screen
+   * @param {{ spectating?: boolean }} [view] - online: true while watching another player's island
    */
-  update(world, player) {
+  update(world, player, { spectating = false } = {}) {
     const g = this.gfx;
     g.clear();
     if (GFX.hud) this.drawPanels(g, player);
@@ -145,7 +161,7 @@ export class Hud {
     // Round, timer, kills
     const m = world.match;
     const waves = m.phase === 'waves';
-    this.roundText.setText(waves ? `ROUND ${m.round}/${this.config.rounds.count}` : 'FINAL BOSS');
+    this.roundText.setText(waves ? `ROUND ${m.round}/${this.config.rounds.count}` : m.phase === 'wavesOver' ? 'TIME IS UP' : 'FINAL BOSS');
     this.timerText.setVisible(waves);
     const left = Math.max(0, this.config.match.durationSeconds - m.elapsed);
     const mm = String(Math.floor(left / 60)).padStart(2, '0');
@@ -154,13 +170,15 @@ export class Hud {
     this.killsText.setText(`KILLS ${player.kills}`);
     this.coinText.setText(String(player.coins));
 
-    // Active timed buffs and debuffs on the right edge (below coin panel & FPS readout;
-    // buff = gold frame, debuff = reserved purple).
+    // Active timed buffs and debuffs on the right edge (below coin panel / FPS in solo,
+    // or below the rival players list in online mode; buff = gold frame, debuff = reserved purple).
+    const rivalCount = this.room ? Math.max(0, this.room.state.players.size - 1) : 0;
+    const effectsTop = this.room ? RIVALS_TOP + rivalCount * 8 + 6 : 48;
     const effects = player.effects ?? [];
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i];
       const bx = this.w - MARGIN - 15;
-      const by = 48 + i * 16;
+      const by = effectsTop + i * 16;
 
       const view = (this.effectViews[i] ??= {
         icon: this.scene.add.image(0, 0, `effect-${e.id}`).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.HUD),
@@ -207,6 +225,12 @@ export class Hud {
       g.fillStyle(hexToInt(P.bossBar)).fillRect(bx, by, Math.ceil((bw * boss.hp) / boss.maxHp), 4);
     }
 
+    if (this.room) {
+      this.updateRivals();
+      this.updateOnlineEnd(world, player, spectating);
+      this.updateWatchBar(spectating);
+      return;
+    }
     if (this.endScreen) return;
     if (!player.alive) this.showEnd(world, player, 'WASHED OUT', P.enemyShot, 'R  TRY AGAIN     M  MENU');
     else if (m.phase === 'won' && this.victoryIsDue()) this.showEnd(world, player, 'YOU SURVIVED!', '#5dff8a', 'R  PLAY AGAIN     M  MENU');
@@ -269,6 +293,81 @@ export class Hud {
         g.fillStyle(k < level ? 0xffd23a : 0x4a3a3a).fillRect(21 + k * 4, y + 6, 2, 2);
       }
     });
+  }
+
+  /** Online: one line per other player: name, their own round and level, or OUT / LEFT / DONE. */
+  updateRivals() {
+    const others = [...this.room.state.players.entries()].filter(([id]) => id !== this.localPlayerId);
+    while (this.rivalTexts.length < others.length) {
+      const y = RIVALS_TOP + this.rivalTexts.length * 8;
+      this.rivalTexts.push(addPixelText(this.scene, this.w - MARGIN, y, '').setOrigin(1, 0).setScrollFactor(0).setDepth(DEPTH.HUD));
+    }
+    this.rivalTexts.forEach((text, i) => {
+      const entry = others[i];
+      if (!entry) return text.setVisible(false);
+      const [, p] = entry;
+      const status = !p.connected ? 'LEFT' : !p.alive ? 'OUT' : p.bossBeaten ? `LV ${p.level} DONE` : `R${p.round} LV ${p.level}`;
+      text.setVisible(true).setText(`${toPixelText(p.name)} ${status}`).setAlpha(p.alive ? 1 : 0.5)
+        .setTint(p.alive ? 0xffffff : hexToInt(P.rock));
+    });
+  }
+
+  /**
+   * Online end screens: out, or boss beaten, while the others play on (every island has
+   * its own clock); then the winner for everyone once every run is over.
+   */
+  updateOnlineEnd(world, player, spectating) {
+    const state = this.room.state;
+    if (spectating && state.phase !== 'over') {
+      // Watching someone: their island, no end screen over it.
+      if (this.endKind === 'dead' || this.endKind === 'won') this.clearEnd();
+      this.endKind = 'watching';
+      return;
+    }
+    if (state.phase === 'over' && this.endKind !== 'over') {
+      const winner = state.winnerId ? state.players.get(state.winnerId) : null;
+      const mine = state.winnerId === this.localPlayerId;
+      const heading = mine ? 'YOU WIN!' : winner ? `${toPixelText(winner.name)} WINS` : 'NOBODY WINS';
+      this.clearEnd();
+      // Watching someone when it ended: show our own run's numbers, from the summary.
+      const me = state.players.get(this.localPlayerId);
+      const ownWorld = spectating && me ? { match: { phase: me.bossBeaten ? 'won' : 'waves', round: me.round } } : world;
+      const ownPlayer = spectating && me ? { level: me.level, kills: me.kills } : player;
+      this.showEnd(ownWorld, ownPlayer, heading, mine ? '#5dff8a' : P.shotRim, 'PRESS R FOR THE MENU');
+      this.endKind = 'over';
+    } else if (!player.alive && !this.endKind) {
+      const others = watchablePlayers(state.players, this.localPlayerId).length > 0;
+      this.showEnd(world, player, 'WASHED OUT', P.enemyShot, others ? 'SOON YOU WATCH THE OTHERS - R FOR THE MENU' : 'THE OTHERS PLAY ON - PRESS R FOR THE MENU');
+      this.endKind = 'dead';
+    } else if (world.match.phase === 'won' && !this.endKind && this.victoryIsDue()) {
+      this.showEnd(world, player, 'YOU SURVIVED!', '#5dff8a', 'WAITING FOR THE OTHERS - PRESS R FOR THE MENU');
+      this.endKind = 'won';
+    }
+  }
+
+  /** Online, while watching: "WATCHING ANA 2/3  Q < > E  M MENU" under the round sign. */
+  updateWatchBar(spectating) {
+    const show = spectating && this.room.state.phase !== 'over';
+    if (!this.watchBar) {
+      const fixed = (obj) => obj.setScrollFactor(0).setDepth(DEPTH.HUD);
+      this.watchPlate = fixed(this.scene.add.rectangle(this.w / 2, 30, 10, 11, 0x0d0a08, 0.75));
+      this.watchBar = fixed(addPixelText(this.scene, this.w / 2, 27, '').setOrigin(0.5, 0));
+    }
+    this.watchPlate.setVisible(show);
+    this.watchBar.setVisible(show);
+    if (!show) return;
+    const players = this.room.state.players;
+    const name = toPixelText(players.get(this.viewedPlayerId)?.name ?? '?');
+    const list = watchablePlayers(players, this.localPlayerId).map((p) => ({ ...p, name: toPixelText(p.name) }));
+    this.watchBar.setText(watchLabel(list, this.viewedPlayerId, name));
+    this.watchPlate.setSize(this.watchBar.width + 8, 11);
+  }
+
+  clearEnd() {
+    if (!this.endScreen) return;
+    this.scene.tweens.killTweensOf(this.endScreen);
+    for (const obj of this.endScreen) obj.destroy();
+    this.endScreen = null;
   }
 
   showEnd(world, player, heading, color, hint) {
