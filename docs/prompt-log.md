@@ -479,6 +479,51 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
 - **Change made and why:** none needed in the code; the check is recorded because the rename prompt above hit the
   same risk on another branch.
 
+### [Art] Title art for the main menu — 2026-12-02 — alvarofeher
+- **Goal:** a generated title image for the main menu, in the game's pixel-art style.
+- **Tool/model:** image: Google Gemini (image generation). Integration: Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompt (image):** TODO (the Gemini prompt, and any earlier attempts).
+- **Prompt (integration, exact):** "i added to assets a new title png for the title of the main menu"
+- **Result:** Gemini delivered a 2064 x 512 **JPEG on a white background** (not a PNG, so no transparency). The model
+  wrote `tools/make-title.js` (ffmpeg plus a flood fill) to cut the background out, remove the JPEG's white fringe and
+  shrink the art to the 480 x 270 screen (384 x 95), then put it on the menu in place of the text title.
+- **Problem found:** (1) image generators often return a white or "fake transparent" background instead of a real
+  alpha channel; (2) a plain colour key would also have erased white details, so the fill starts from the border;
+  (3) the first cut-out left white patches where the background shows through enclosed gaps (inside a claw, between
+  leaves). The model listed the enclosed white areas, saw they were pure white while the coconut flesh is cream, and
+  also removed enclosed pure-white areas of 150 px or more.
+- **Change made and why:** next time, ask the generator for a transparent PNG (or a flat chroma-key colour such as
+  magenta) to skip the cut-out step; the script stays for regenerating the PNG when the art changes.
+
+### [UI] Clearer menu font — 2026-12-02 — alvarofeher
+- **Goal:** make the menu options easier to read.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompt (exact):** "make the font of the options more clear, add more pixels to each character"
+- **Result:** the model hand-wrote a second glyph table at 5x7 (the classic arcade size) next to the existing 3x5 one,
+  built both with the same outline code, and switched only the menu buttons to it, checking the longest label
+  ("< MUSIC VOLUME: 100 >") fits the 180-200 px buttons. Tests check every glyph's size, that both fonts have the same
+  characters, and that no two letters or digits are drawn the same.
+- **Problem found:** (1) the first test import failed in Node because the font module loads Phaser, which needs a
+  browser; the glyph tables moved to their own module. (2) The settings screenshot showed its first button over the
+  new title's slogan, a layout clash from the previous change that only a screenshot revealed.
+- **Change made and why:** the settings list moved down 6 px; the main and pause menus were already clear of it.
+
+### [UI] Title at full resolution — 2026-12-02 — alvarofeher
+- **Goal:** a sharper title on the main menu.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompts (exact), in order:**
+  1. "i added a new image of higher resolution" (the new file was the same 2064 x 512 art; the model measured it as
+     nearly identical, SSIM 0.98, and explained that the source was never the limit).
+  2. "make the title have more resolution. regenerate the image if needed"
+- **Result:** the model did not regenerate the art (no image tool in this session, and the source already had more
+  detail than the game could show). It found the real cap: the game renders at 480 x 270 and is enlarged by whole
+  numbers, so the title was shrunk to 384 x 95 first. It built a full-size transparent PNG with the existing script
+  and shows it as an `<img>` placed over the canvas at screen resolution, only on the menu.
+- **Problem found:** the request assumed the image was the bottleneck; checking the pipeline showed it was the
+  render resolution. A DOM image also falls outside canvas captures (F9 evidence), recorded as a known limit.
+- **Change made and why:** placement is a pure function with tests (zoom 1, zoom 3, centred), and the browser check
+  covered a window resize and leaving the menu.
+
 ## Model limitations met so far (and how we handled them)
 
 - **A wrong diagnosis, and a test that could not fail.** All players were dropped about 3 s after a match

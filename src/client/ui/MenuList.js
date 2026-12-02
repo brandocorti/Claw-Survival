@@ -25,7 +25,8 @@ export class MenuList {
       const top = y + i * (ROW_H + 4);
       const box = scene.add.rectangle(x, top, width, ROW_H, IDLE).setOrigin(0.5, 0).setScrollFactor(0).setDepth(depth)
         .setInteractive({ useHandCursor: true });
-      const text = addPixelText(scene, x, top + 6, '').setOrigin(0.5, 0).setScrollFactor(0).setDepth(depth);
+      // The larger 5x7 font (9 px tall with its outline), centred in the row.
+      const text = addPixelText(scene, x, top + 5, '', { large: true }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(depth);
       box.on('pointerover', () => this.select(i));
       box.on('pointerdown', (pointer) => {
         if (!pointer.leftButtonDown()) return;
