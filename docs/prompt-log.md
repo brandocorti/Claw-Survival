@@ -285,6 +285,23 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
 - **Change made and why:** each was fixed while porting, and the new collision, art and flags got tests. Shipping
   working reference code with target images made the result match far better than the earlier free attempt.
 
+### [Deployment] Set up GitHub Pages from the plan — 2026-11-25 — brandocorti, oscarcuevasm
+- **Goal:** put the game online, following `docs/deployment-plan.md` (written by oscarcuevasm, commit
+  `f444cd4`), working on the `deployment` branch he created and merging into `main` only at the end.
+- **Tool/model:** Claude Code (Sonnet 5.5) in VS Code.
+- **Prompt** (originally in Italian, translated): "Look at deployment-plan.md and tell me what there is to
+  do", then "On this branch we will do the whole deployment spec, so first we push to deployment and
+  merge later. Organise the code, get started, and tell me what I can do myself."
+- **Result:** the agent first only read the plan and compared it with the repo (no `base`, no workflow, no
+  README link). After the second prompt it added `base: './'`, created `.github/workflows/deploy.yml` and
+  ran `npm run smoke` (134 tests, build OK).
+- **Problem found:** the plan says to push to `main`, but the team wants to work on `deployment` first. The
+  workflow only triggers on `main`, so a push to `deployment` publishes nothing (this is intended). Also
+  the Pages setting can only be changed by the repo owner, so the agent cannot finish this alone.
+- **Change made and why:** kept the workflow trigger as in the plan instead of adding `deployment`, so a
+  half-finished branch can never overwrite the public site. The agent did not commit or push; that stays a
+  human step.
+
 ### [Naming] Rename the game and the repo to Claw Survival — 2026-11-27 — brandocorti
 - **Goal:** replace the placeholder title `[GAME TITLE]` and the repository name `GEN_AI` with the final name,
   everywhere.

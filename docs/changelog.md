@@ -6,6 +6,19 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-12-02 — Game server on Render (first deploy) — Davide Ermellino — commit (pending)
+- **Type:** feature (deployment)
+- **What changed:** `main` (online play) is merged into `deployment`, and `npm start` now starts the game
+  server, so Render can run it as a free web service. The page stays on GitHub Pages and will connect to the
+  Render server through `VITE_SERVER_URL` (not wired into the Pages workflow yet).
+- **Modules/files touched:** `package.json` (`start` script), merge of `main` (only `docs/changelog.md` and
+  `docs/prompt-log.md` conflicted; all entries kept).
+- **Why:** the first Render deploy failed with `npm error Missing script: "start"`, and the pushed `deployment`
+  branch did not contain the server yet (the merge was only local).
+- **Evidence:** `npm run smoke` passes (285 tests, build OK). Locally, the server listens on `PORT`, and a
+  matchmaking request with a `github.io` origin gets the right CORS headers. Not yet verified on Render.
+- **Prompt log:** none yet.
+
 ### 2026-11-30 — Online play lands on main — alvarofeher — commit (pending)
 - **Type:** feature (merge of `tryingOnline` into `main`)
 - **What changed:** `main` now has everything from the online branch: online rooms with codes and bots, one
@@ -238,6 +251,32 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 - **Left unchanged on purpose:** `prompts/game-prompt-v1.md` (the original prompt, kept as written) and older
   changelog entries, which still say `GEN_AI` because that was the name when they were written.
 - **Prompt log:** [Naming: rename the game and the repo](prompt-log.md)
+
+### 2026-11-27 — Rename the game and the repository to Claw Survival — brandocorti — commit e692612
+- **Type:** refactor
+- **What changed:** the working title `[GAME TITLE]` is now **Claw Survival** (browser tab title, README, how-to-play
+  file, code guide, game brief). The GitHub repository is renamed from `GEN_AI` to `Claw-Survival`, so the game's
+  address will be `brandocorti.github.io/Claw-Survival/`. The npm package is now `claw-survival`.
+- **Modules/files touched:** `README.md`, `HOW_TO_PLAY.txt`, `package.json`, `package-lock.json`, `vite.config.js`
+  (comment), `src/README.md`, `src/client/index.html`, `design/game-brief.md`, `docs/deployment-plan.md`.
+- **Why:** the team chose the final name. Done before the first deploy so the public link never uses the old name.
+- **Left unchanged on purpose:** `prompts/game-prompt-v1.md` (the original prompt, kept as written) and the older
+  entries of this changelog, which still say `GEN_AI` because that was the name when they were written.
+  GitHub redirects the old repository address, so old links keep working.
+- **Prompt log:** [Naming: rename the game and the repo](prompt-log.md)
+
+### 2026-11-25 — Deploy to GitHub Pages (setup) — brandocorti — commit 9e28cd0
+- **Type:** feature
+- **What changed:** the game can now be published as a static site. `vite.config.js` uses relative asset
+  paths (`base: './'`), so the build also works from a sub-path such as `brandocorti.github.io/GEN_AI/`.
+  A new GitHub Actions workflow runs `npm run smoke` (tests and build) and publishes `dist/` to GitHub
+  Pages. It only triggers on pushes to `main`, so nothing is published from the `deployment` branch.
+- **Modules/files touched:** `vite.config.js`, `.github/workflows/deploy.yml`, `docs/deployment-plan.md`
+  (followed, not changed).
+- **Why:** the team needs a public link for the demo and the Moodle PDF (Phase A of the deployment plan).
+- **Evidence:** `npm run smoke` passes locally (134 tests, build OK) and `dist/index.html` loads its script
+  from `./assets/...`. Not yet verified online: the first real deploy needs Pages enabled by the repo owner.
+- **Prompt log:** [Deployment: set up GitHub Pages from the plan](prompt-log.md)
 
 ### 2026-11-25 — Graphics upgrade M3: the hero — Esteban — commit 80e5856
 - **Type:** feature, assets
