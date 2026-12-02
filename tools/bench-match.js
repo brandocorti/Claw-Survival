@@ -23,7 +23,7 @@ for (let i = 0; i < players; i++) {
 }
 startMatch(match);
 for (const bot of bots) getMatchPlayer(match, bot.id).pveImmune = true;
-match.clock.elapsed = (round - 1) * roundLength(CONFIG);
+for (const entry of match.players) entry.world.match.elapsed = (round - 1) * roundLength(CONFIG); // one clock per island
 
 const step = () => {
   const inputs = {};

@@ -10,6 +10,8 @@ import { decodeSnapshot } from '../../shared/net/snapshot.js';
 import { MSG } from '../../shared/net/messages.js';
 import { ABILITY_TYPES } from '../../shared/content/abilities/index.js';
 import { SnapshotBuffer } from './SnapshotBuffer.js';
+import { Predictor } from './Predictor.js';
+import { TILE } from '../../shared/content/tiles.js';
 
 /** Snapshot intervals of delay: enough to ride out one late snapshot. */
 const DELAY_INTERVALS = 2;
@@ -63,6 +65,22 @@ export class ColyseusTransport {
     this.shownPair = null;
     this.lastCardChoice = null;
 
+    /** Our own player's movement, predicted ahead of the server (null when turned off). */
+    this.predictor = config.net.prediction.enabled ? new Predictor({ config, map: this.world.map }) : null;
+    /** Predicting now: our island is running and we are alive (not frozen, not watching). */
+    this.predicting = false;
+    /** Real time not yet turned into predicted ticks (seconds). */
+    this.predictAccumulator = 0;
+    this.lastUpdateAt = null;
+    /** A roll press sent but not yet used by a predicted tick (the server uses it once too). */
+    this.predictRoll = false;
+    /** Send a new input message (new seq) next frame, so prediction can line up with the server. */
+    this.forceSend = false;
+    /** Island tick of the last own snapshot: unchanged means the island is frozen. */
+    this.lastOwnTick = null;
+    /** The server acks our inputs, so the prediction can be drawn (see predictFromSnapshot). */
+    this.predictionLive = false;
+
     /** Whose island the snapshots show: our own, or (once out) the player we watch. */
     this.islandId = null;
 
@@ -87,10 +105,13 @@ export class ColyseusTransport {
       this.islandId = owner;
     }
     this.buffer.push(snapshot, now);
+    this.removeCrushedRocks(snapshot.events);
+    if (owner === this.localPlayerId) this.predictFromSnapshot(snapshot);
   }
 
   resetBuffer() {
     this.buffer = new SnapshotBuffer({ delay: this.buffer.delay });
+    this.predicting = false;
     this.shownPair = null;
     this.lastCardChoice = null;
     this.events = [];
@@ -136,6 +157,7 @@ export class ColyseusTransport {
       this.sendInput(input);
       if (input.pick != null) this.room.send(MSG.pickCard, { index: input.pick });
     }
+    this.advancePrediction();
 
     const sample = this.buffer.sample(this.now());
     if (!sample) return;
@@ -148,6 +170,7 @@ export class ColyseusTransport {
     // The buffer runs on the server's clock; the views animate in the arena's own time.
     const { from, to, alpha } = sample;
     this.renderTimeValue = from.worldTime + (to.worldTime - from.worldTime) * alpha;
+    this.drawPredicted();
   }
 
   /** World time matching `alpha`, for smooth animation between snapshots. */
@@ -183,7 +206,7 @@ export class ColyseusTransport {
     const now = this.now();
     const changed = !this.lastSent || input.moveX !== this.lastSent.moveX || input.moveY !== this.lastSent.moveY;
     const pressed = this.pendingRoll || this.pendingInteract || this.pendingShop;
-    const due = changed || pressed || now - this.lastSentAt >= KEEPALIVE_SECONDS;
+    const due = changed || pressed || this.forceSend || now - this.lastSentAt >= KEEPALIVE_SECONDS;
     if (!due || now - this.lastSentAt < 1 / MAX_INPUTS_PER_SECOND) return; // try again next frame
     const msg = {
       seq: ++this.seq, moveX: input.moveX, moveY: input.moveY,
@@ -192,9 +215,96 @@ export class ColyseusTransport {
     this.room.send(MSG.input, msg);
     this.lastSent = msg;
     this.lastSentAt = now;
+    this.forceSend = false;
+    if (msg.roll) this.predictRoll = true;
     this.pendingRoll = false;
     this.pendingInteract = false;
     this.pendingShop = null;
+  }
+
+  /**
+   * Our own island's snapshot: start, stop or correct the prediction.
+   * The island is frozen (card choice, shop, boss entrance, run over) when its tick did not
+   * move since the last snapshot; then the server's position is exact, so we take it.
+   */
+  predictFromSnapshot(snapshot) {
+    if (!this.predictor) return;
+    // No ack: a server from before prediction (or no input of ours has arrived yet). Without
+    // acks a prediction could never be corrected, so draw our player from the snapshots.
+    if (!snapshot.ack) {
+      this.predicting = false;
+      this.predictionLive = false;
+      return;
+    }
+    this.predictionLive = true;
+    const me = snapshot.players.find((p) => p.id === this.localPlayerId);
+    const frozen = !me || !me.alive || snapshot.tick === this.lastOwnTick;
+    this.lastOwnTick = snapshot.tick;
+    if (frozen) {
+      if (me?.alive) this.predictor.reset(me);
+      this.predicting = false;
+      return;
+    }
+    if (!this.predicting) {
+      // (Re)start from the server, with a fresh message so the acks line up with our ticks.
+      this.predictor.reset(me);
+      this.predicting = true;
+      this.predictAccumulator = 0;
+      this.forceSend = true;
+      return;
+    }
+    if (this.predictor.reconcile(me, snapshot.ack, snapshot.tick) === 'reset') this.forceSend = true;
+  }
+
+  /** Runs the predicted ticks that real time asks for, with the input the server got. */
+  advancePrediction() {
+    const now = this.now();
+    const elapsed = this.lastUpdateAt === null ? 0 : Math.min(now - this.lastUpdateAt, 0.25);
+    this.lastUpdateAt = now;
+    if (!this.predictor) return;
+    this.predictor.decay(elapsed);
+    if (!this.predicting || this.spectating || !this.lastSent) return;
+    const dt = 1 / this.config.sim.tickRate;
+    this.predictAccumulator += elapsed;
+    while (this.predictAccumulator >= dt) {
+      this.predictAccumulator -= dt;
+      const { moveX, moveY, seq } = this.lastSent;
+      this.predictor.step({ moveX, moveY, roll: this.predictRoll }, seq);
+      this.predictRoll = false;
+    }
+    if (this.predictor.overflowing) this.predicting = false; // restarts at the next snapshot
+  }
+
+  /**
+   * Draws our own player where the prediction says, instead of in the past with the others.
+   * x / prevX are chosen so the views' interpolation (prevX + (x - prevX) * alpha) lands on
+   * the predicted position and x - prevX still points the way we move.
+   */
+  drawPredicted() {
+    if (!this.predictor?.ready || !this.predictionLive || this.spectating) return;
+    const index = this.world.players.findIndex((p) => p.id === this.localPlayerId);
+    const shown = this.world.players[index];
+    if (index < 0 || !shown.alive) return;
+    const pred = this.predictor.player;
+    const tickAlpha = this.predicting ? this.predictAccumulator * this.config.sim.tickRate : 1;
+    const { x, y, dx, dy } = this.predictor.drawPosition(Math.min(1, tickAlpha));
+    const a = this.alpha;
+    this.world.players = this.world.players.slice();
+    this.world.players[index] = {
+      ...shown,
+      x: x + dx * (1 - a), y: y + dy * (1 - a), prevX: x - dx * a, prevY: y - dy * a,
+      moving: this.predicting && pred.moving, rolling: pred.rolling, rollTime: pred.rollTime,
+      rollDirX: pred.rollDirX, rollDirY: pred.rollDirY,
+    };
+  }
+
+  /** Boss-crushed rocks stop blocking the predicted player as soon as the news arrives. */
+  removeCrushedRocks(events) {
+    if (!events) return;
+    const { map } = this.world;
+    for (const e of events) {
+      if (e.type === 'rockCrushed') map.tiles[e.ty * map.width + e.tx] = TILE.SAND;
+    }
   }
 
   /**

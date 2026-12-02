@@ -496,6 +496,43 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
 - **Change made and why:** none needed in the code; the check is recorded because the rename prompt above hit the
   same risk on another branch.
 
+### [Deployment] Render: first deploy fails — 2026-12-02 — Davide Ermellino
+- **Goal:** run the online game server on Render's free plan, with the page staying on GitHub Pages.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in the terminal.
+- **Prompt (exact):** "use render.com to deploy the game in multiplayer mode online, guide me step by step and tell
+  me limitation", then the Render log pasted as is.
+- **Result:** before writing the guide, the model checked that the split setup works: it ran the server locally with
+  `PORT` set, built the page with `VITE_SERVER_URL`, and sent a matchmaking request with a `github.io` origin to check
+  CORS. The guide had the page on Pages and only the server on Render, so the server code did not have to change.
+- **Problem found:** the first deploy failed with `Missing script: "start"`. The log also showed Render building an old
+  commit: the merge of `main` into `deployment` was still only on the laptop, so the pushed branch had no server code.
+- **Change made and why:** added `npm start`, pushed the merge, and passed the server URL to the Pages build through a
+  GitHub Actions variable. Then the model checked the live site: the page's script contains the Render URL, and a
+  scripted 6-player match on Render (2 clients and 4 bots) got 19.9 snapshots per second.
+
+### [Netcode] "It is slow, laggy": measure first, then client-side prediction — 2026-12-02 — Davide Ermellino
+- **Goal:** make online play on Render feel responsive, without paying for a bigger server.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in the terminal.
+- **Prompts (exact):** "we are testing but is slow, laggy", then "my own character is moving with delay, i don't want,
+  and i dont want to pay".
+- **Result:** the model did not guess. It fixed `npm run bench:server` (broken since the islands got their own
+  clocks) and measured: a full 6-player room costs 1-4% of one laptop core. A probe on Render showed the server clock
+  at real-time speed, 63 ms ping, and gaps between updates of up to 120 ms. Conclusion: the server was not too slow.
+  The delay came from the design: your own player waited for a full round trip plus a 100 ms smoothing buffer
+  (about 200 ms). After the second prompt it built client-side prediction (`src/client/network/Predictor.js`). The
+  client moves your player at once with the same movement code as the server, and corrects it when the server answers.
+  The server now tells each client which input it last got, and at which tick.
+- **Problem found (in the model's own first version):** an end-to-end test (real server and real client, with about 35
+  ms of artificial delay each way) showed 44 "start over" corrections in 6 seconds, where there should be none. The
+  model logged the cause and found two bugs of its own. (1) After starting over, ticks still belonging to the old input
+  message were recorded again, so the next answer could never match, and the restarts chained. (2) After a correction
+  dropped the confirmed ticks, a second answer about the same message was counted from the wrong tick.
+- **Change made and why:** each predicted tick now remembers its place within its message. A slip of up to 3 ticks
+  (network jitter) is accepted instead of starting over, and after a restart a fresh message is sent. A regression test
+  for each bug was watched failing on the old code first. Result: no restarts, the player starts moving 20-30 ms after
+  the key (about 170 ms or more before), and corrections stay below 3 px (median 0). A page built with prediction
+  falls back to the old drawing when the server sends no acks, so a page and server deployed minutes apart still work.
+
 ## Model limitations met so far (and how we handled them)
 
 - **A wrong diagnosis, and a test that could not fail.** All players were dropped about 3 s after a match

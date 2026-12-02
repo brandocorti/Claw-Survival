@@ -15,6 +15,7 @@
 const POS = 10; // tenths of a pixel
 const MS = 1000;
 const ANGLE = 100; // hundredths of a radian
+const DIR = 1000; // unit vectors, in thousandths
 /** Hit flashes and blinks only look at recent hits; older ones are sent as this age (ms). */
 const MAX_HIT_AGE_MS = 5000;
 
@@ -26,7 +27,7 @@ const PICKUP_KINDS = ['coin', 'heart'];
 const P_ALIVE = 1;
 const P_MOVING = 2;
 const P_ROLLING = 4;
-const P_ROLL_LEFT = 8;
+// 8 was P_ROLL_LEFT: the roll direction now travels in full (for client-side prediction).
 const P_SHOP_OPEN = 16;
 // Enemy flags
 const E_FACE_LEFT = 1;
@@ -42,25 +43,31 @@ const hitAge = (time, last) => Math.min(MAX_HIT_AGE_MS, Math.max(0, Math.round((
  * @param {import('../protocol.js').SimEvent[]} events - events since the last snapshot
  * @param {number} [serverTime] - seconds on the server's clock, which keeps running while this
  *   arena is frozen (defaults to the world time, for a world that never freezes)
+ * @param {{ seq: number, tick: number } | null} [ack] - for the island's own player: the last
+ *   input message the server got from them, and this world's tick when it arrived. The client
+ *   uses it to replay its predicted movement on top of the server's (ColyseusTransport).
  * @returns {object} plain arrays and numbers, ready for client.send()
  */
-export function encodeSnapshot(world, events, serverTime = world.time) {
+export function encodeSnapshot(world, events, serverTime = world.time, ack = null) {
   const { time, config } = world;
   const enemyTypes = Object.keys(config.enemies);
   return {
     s: q(serverTime, MS),
     t: q(time, MS),
     k: world.tick,
+    a: ack ? [ack.seq, ack.tick] : null,
     m: [PHASES.indexOf(world.match.phase), world.match.round, q(world.match.elapsed, MS)],
     p: world.players.map((p) => [
       p.id, q(p.x, POS), q(p.y, POS), q(p.aim, ANGLE),
-      (p.alive ? P_ALIVE : 0) | (p.moving ? P_MOVING : 0) | (p.rolling ? P_ROLLING : 0) | (p.rollDirX < 0 ? P_ROLL_LEFT : 0)
+      (p.alive ? P_ALIVE : 0) | (p.moving ? P_MOVING : 0) | (p.rolling ? P_ROLLING : 0)
         | (p.shopOpen ? P_SHOP_OPEN : 0),
       p.health, p.maxHealth, p.level, p.xp, p.kills, p.pendingLevelUps,
       q(p.rollTime, MS), q(p.invulnerableTime, MS), hitAge(time, p.lastHitTime),
       p.abilities, p.cardChoice, q(p.cardOpenedAt, MS), p.targetId,
       // The salesman (shared/sim/systems/shop.js): what the shop panel needs.
       p.coins, p.rollsBought, p.rollRound, p.rollsThisRound, p.lastRoll,
+      // Client-side prediction of the own player's movement (shared/sim/systems/movement.js).
+      q(p.rollCooldown, MS), q(p.rollDirX, DIR), q(p.rollDirY, DIR), q(p.stats?.moveSpeed ?? 0, POS),
     ]),
     e: world.enemies.filter((e) => !e.dead).map((e) => [
       e.id, enemyTypes.indexOf(e.type), q(e.x, POS), q(e.y, POS),
@@ -94,13 +101,14 @@ export function decodeSnapshot(data, config) {
     time: data.s / MS,
     worldTime: time,
     tick: data.k,
+    ack: data.a ? { seq: data.a[0], tick: data.a[1] } : null,
     match: { phase: PHASES[phase], round, elapsed: elapsed / MS },
     players: data.p.map(([id, x, y, aim, flags, health, maxHealth, level, xp, kills, pendingLevelUps,
       rollTime, invulnerableTime, hitAgeMs, abilities, cardChoice, cardOpenedAt, targetId,
-      coins, rollsBought, rollRound, rollsThisRound, lastRoll]) => ({
+      coins, rollsBought, rollRound, rollsThisRound, lastRoll, rollCooldown, rollDirX, rollDirY, moveSpeed]) => ({
       id, ...pos(x, y), aim: aim / ANGLE,
       alive: Boolean(flags & P_ALIVE), moving: Boolean(flags & P_MOVING), rolling: Boolean(flags & P_ROLLING),
-      rollDirX: flags & P_ROLL_LEFT ? -1 : 1,
+      rollDirX: rollDirX / DIR, rollDirY: rollDirY / DIR, rollCooldown: rollCooldown / MS, moveSpeed: moveSpeed / POS,
       health, maxHealth, level, xp, kills, pendingLevelUps,
       rollTime: rollTime / MS, invulnerableTime: invulnerableTime / MS, lastHitTime: time - hitAgeMs / MS,
       abilities, cardChoice, cardOpenedAt: cardOpenedAt / MS, targetId,

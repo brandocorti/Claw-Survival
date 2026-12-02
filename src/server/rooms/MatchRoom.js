@@ -52,6 +52,8 @@ export class MatchRoom extends Room {
     this.match = createMatch({ config: this.config, arena: BEACH_ARENA, seed });
     /** @type {Map<string, import('../../shared/protocol.js').PlayerInput>} latest input per client */
     this.inputs = new Map();
+    /** @type {Map<string, { seq: number, tick: number }>} last input per player (encodeSnapshot ack) */
+    this.acks = new Map();
     /** @type {Map<string, import('../../shared/net/bot.js').Bot>} */
     this.bots = new Map();
     /** @type {Map<string, string>} spectators: viewer id -> id of the player whose island they get */
@@ -107,6 +109,7 @@ export class MatchRoom extends Room {
     const id = client.sessionId;
     removeMatchPlayer(this.match, id);
     this.inputs.delete(id);
+    this.acks.delete(id);
     this.watching.delete(id);
     this.watchLostAt.delete(id);
     if (this.match.phase === 'lobby') this.state.players.delete(id);
@@ -134,6 +137,10 @@ export class MatchRoom extends Room {
     if (!input || !stored) return;
     stored.moveX = input.moveX;
     stored.moveY = input.moveY;
+    // Ack for client-side prediction: the client replays its own movement from the first tick
+    // that uses this message. That tick is the island's next one, so remember the current tick.
+    const world = this.match.players.find((e) => e.id === client.sessionId)?.world;
+    this.acks.set(client.sessionId, { seq: input.seq, tick: world?.tick ?? 0 });
     // Presses (roll, E, a shop button) are kept until a tick uses them.
     if (input.roll) stored.roll = true;
     if (input.interact) stored.interact = true;
@@ -165,6 +172,7 @@ export class MatchRoom extends Room {
     if (!this.isHost(client) || this.match.phase !== 'lobby') return;
     if (this.match.players.length < net.minPlayers) return;
     if (!startMatch(this.match)) return;
+    this.acks.clear(); // ticks of the previous match's worlds mean nothing in the new ones
     for (const id of this.bots.keys()) {
       const player = getMatchPlayer(this.match, id);
       if (player) player.pveImmune = this.botsTough;
@@ -258,7 +266,8 @@ export class MatchRoom extends Room {
     const encoded = new Map();
     for (const entry of this.match.players) {
       // The match clock keeps running while an arena is frozen (shop, card choice).
-      encoded.set(entry.id, encodeSnapshot(entry.world, drainEvents(entry.world), this.match.tick / this.config.sim.tickRate));
+      encoded.set(entry.id, encodeSnapshot(entry.world, drainEvents(entry.world), this.match.tick / this.config.sim.tickRate,
+        this.acks.get(entry.id) ?? null));
     }
     for (const client of this.clients) {
       const data = encoded.get(this.watching.get(client.sessionId) ?? client.sessionId);

@@ -6,6 +6,25 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-12-02 — Online: your own player moves at once (client-side prediction) — Davide Ermellino — commit (pending)
+- **Type:** feature
+- **What changed:** online, your own player now reacts to the keys immediately instead of about 200 ms later. The
+  client predicts its own movement with the shared movement code, and the server's answer corrects it smoothly.
+  Enemies and other players are drawn as before. Snapshots now carry an input ack and the roll and speed values that
+  prediction needs. The `bench:server` tool works again.
+- **Modules/files touched:** `src/client/network/Predictor.js` (new), `src/client/network/ColyseusTransport.js`,
+  `src/shared/net/snapshot.js`, `src/server/rooms/MatchRoom.js`, `src/shared/config.js` (`net.prediction`),
+  `tools/bench-match.js`, `tests/unit/net/predictor.test.js`, `tests/unit/net/predictionTransport.test.js`.
+- **Why:** testing on Render's free plan felt laggy. Measured: the server keeps up; the delay was the round trip plus
+  the smoothing buffer, which every key press waited for.
+- **Evidence:** 299 tests pass. End-to-end against a real server with about 70 ms of round trip and jitter: movement
+  starts 20-30 ms after the key, no restarts, corrections under 3 px. Browser check of a local online match:
+  `production/qa/evidence/2026-12-02_client-prediction-online-match.jpg`. Not yet played on Render by a person.
+- **Known limits:** enemies and bullets are still drawn about 100 ms plus half the ping in the past, so near
+  them your player is slightly "ahead" of what you see. Your own shots leave from the server's position, a few
+  pixels behind a moving player. `net.prediction.enabled: false` turns the feature off.
+- **Prompt log:** [Netcode: measure first, then client-side prediction](prompt-log.md)
+
 ### 2026-12-02 — Game server on Render (first deploy) — Davide Ermellino — commit (pending)
 - **Type:** feature (deployment)
 - **What changed:** `main` (online play) is merged into `deployment`, and `npm start` now starts the game
