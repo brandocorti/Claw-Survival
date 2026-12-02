@@ -4,6 +4,7 @@
 // Seeded, so a bot behaves the same way in every test run.
 import { createRng } from '../sim/rng.js';
 import { createEmptyInput } from '../protocol.js';
+import { EFFECT_TYPES } from '../content/effects/index.js';
 
 /**
  * @typedef {object} Bot
@@ -27,14 +28,15 @@ export function createBot(id, seed) {
 
 /**
  * The bot's input for this tick: random walk, an occasional roll, and a random
- * card after a short "thinking" delay.
+ * card after a short "thinking" delay (targeting a random alive rival for curses).
  * @param {Bot} bot
  * @param {import('../sim/entities/player.js').Player | undefined} player - the bot's player, read only
  * @param {typeof import('../config.js').CONFIG} config
  * @param {number} dt - seconds
+ * @param {string[]} [aliveRivalIds] - ids of living rival players eligible to be cursed
  * @returns {import('../protocol.js').PlayerInput}
  */
-export function botInput(bot, player, config, dt) {
+export function botInput(bot, player, config, dt, aliveRivalIds = []) {
   const input = createEmptyInput();
   if (!player || !player.alive) return input;
   const cfg = config.net.bot;
@@ -59,9 +61,22 @@ export function botInput(bot, player, config, dt) {
     bot.seenChoice = player.cardChoice;
     bot.pickIn = bot.rng.range(cfg.pickDelayMin, cfg.pickDelayMax);
   }
-  if (player.cardChoice) {
+  if (player.cardChoice && player.cardChoice.length > 0) {
     bot.pickIn -= dt;
-    if (bot.pickIn <= 0) input.pick = bot.rng.int(0, player.cardChoice.length - 1);
+    if (bot.pickIn <= 0) {
+      let pick = bot.rng.int(0, player.cardChoice.length - 1);
+      const chosenId = player.cardChoice[pick];
+      if (EFFECT_TYPES[chosenId]?.kind === 'debuff') {
+        const rivals = aliveRivalIds.filter((id) => id !== bot.id);
+        if (rivals.length > 0) {
+          input.targetId = rivals[bot.rng.int(0, rivals.length - 1)];
+        } else {
+          const abilityIdx = player.cardChoice.findIndex((id) => EFFECT_TYPES[id]?.kind !== 'debuff');
+          if (abilityIdx >= 0) pick = abilityIdx;
+        }
+      }
+      input.pick = pick;
+    }
   }
   return input;
 }

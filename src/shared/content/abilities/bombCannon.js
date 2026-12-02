@@ -32,12 +32,21 @@ export const bombCannon = {
     let target = null;
     let minDist2 = range2;
 
-    for (const e of world.enemies) {
-      if (!isActive(e)) continue;
-      const d2 = (e.x - player.x) ** 2 + (e.y - player.y) ** 2;
+    const consider = (candidate) => {
+      const d2 = (candidate.x - player.x) ** 2 + (candidate.y - player.y) ** 2;
       if (d2 <= range2 && (target === null || d2 < minDist2)) {
         minDist2 = d2;
-        target = e;
+        target = candidate;
+      }
+    };
+
+    for (const e of world.enemies) {
+      if (isActive(e)) consider(e);
+    }
+
+    if (world.pvp && world.players) {
+      for (const other of world.players) {
+        if (other.id !== player.id && other.alive) consider(other);
       }
     }
 

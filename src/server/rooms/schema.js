@@ -15,13 +15,15 @@ export const PlayerSummary = schema({
   kills: t.number(),
   /** True once this player has beaten the final boss and waits for the others. */
   bossBeaten: t.boolean(),
+  inGulag: t.boolean(),
+  gulagUsed: t.boolean(),
   connected: t.boolean(),
   isBot: t.boolean(),
 }, 'PlayerSummary');
 
 /** Everything every client in the room knows. */
 export const MatchState = schema({
-  /** 'lobby' | 'waves' | 'wavesOver' | 'over' (PvP phases come with step 5) */
+  /** 'lobby' | 'waves' | 'pvpCountdown' | 'pvp' | 'over' */
   phase: t.string(),
   /** The room code, e.g. "K7QD". */
   code: t.string(),

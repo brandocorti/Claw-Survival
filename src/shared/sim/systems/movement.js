@@ -13,9 +13,33 @@ import { moveBox } from '../map.js';
 export function updatePlayerMovement(world, player, input, dt) {
   if (!player.alive) {
     player.moving = false;
+    if (player.inputQueue?.length) player.inputQueue.length = 0;
     return;
   }
   const cfg = world.config.player;
+
+  const delayTicks = player.stats?.inputDelayTicks ?? 0;
+  let effectiveInput = input;
+  if (delayTicks > 0) {
+    if (!player.inputQueue) player.inputQueue = [];
+    player.inputQueue.push({ moveX: input.moveX, moveY: input.moveY, roll: Boolean(input.roll) });
+    if (player.inputQueue.length > delayTicks) {
+      while (player.inputQueue.length > delayTicks + 1) player.inputQueue.shift();
+      effectiveInput = player.inputQueue.shift();
+    } else {
+      effectiveInput = { moveX: 0, moveY: 0, roll: false };
+    }
+  } else if (player.inputQueue?.length > 0) {
+    player.inputQueue.length = 0;
+  }
+
+  let moveX = effectiveInput.moveX;
+  let moveY = effectiveInput.moveY;
+  if (player.stats?.invertControls) {
+    moveX = moveX ? -moveX : 0;
+    moveY = moveY ? -moveY : 0;
+  }
+  const activeInput = { moveX, moveY, roll: Boolean(effectiveInput.roll) };
 
   player.rollCooldown = countDown(player.rollCooldown, dt);
   player.invulnerableTime = countDown(player.invulnerableTime, dt);
@@ -29,8 +53,8 @@ export function updatePlayerMovement(world, player, input, dt) {
     }
   }
 
-  if (!player.rolling && input.roll && player.rollCooldown <= 0) {
-    startRoll(world, player, input);
+  if (!player.rolling && activeInput.roll && player.rollCooldown <= 0) {
+    startRoll(world, player, activeInput);
   }
 
   let vx;
@@ -39,7 +63,7 @@ export function updatePlayerMovement(world, player, input, dt) {
     vx = player.rollDirX * cfg.roll.speed;
     vy = player.rollDirY * cfg.roll.speed;
   } else {
-    const dir = clampToUnit(input.moveX, input.moveY);
+    const dir = clampToUnit(activeInput.moveX, activeInput.moveY);
     vx = dir.x * player.stats.moveSpeed;
     vy = dir.y * player.stats.moveSpeed;
     if (vx !== 0 || vy !== 0) player.moveAngle = Math.atan2(vy, vx);

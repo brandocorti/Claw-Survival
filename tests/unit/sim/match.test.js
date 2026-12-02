@@ -52,6 +52,11 @@ const kill = (match, id) => {
   p.invulnerableTime = 0;
   damagePlayer(match.players.find((e) => e.id === id).world, p, 999);
 };
+/** Eliminates a player permanently (as on a second island death after Gulag). */
+const eliminate = (match, id) => {
+  match.players.find((e) => e.id === id).gulagUsed = true;
+  kill(match, id);
+};
 
 describe('online match: start', () => {
   it('gives every player their own world, all on tick 0', () => {
@@ -203,9 +208,9 @@ describe('online match: every island plays the whole run', () => {
 
   it('if nobody beats the boss, the one who lasted longest wins', () => {
     const match = makeMatch(2, { spawning: false });
-    kill(match, 'p2');
+    eliminate(match, 'p2');
     runMatch(match, 30);
-    kill(match, 'p1');
+    eliminate(match, 'p1');
     runMatch(match, 1);
     expect(match.phase).toBe('over');
     expect(match.winnerId).toBe('p1');
@@ -213,8 +218,8 @@ describe('online match: every island plays the whole run', () => {
 
   it('if the last players die on the same tick, nobody wins', () => {
     const match = makeMatch(2, { spawning: false });
-    kill(match, 'p1');
-    kill(match, 'p2');
+    eliminate(match, 'p1');
+    eliminate(match, 'p2');
     runMatch(match, 1);
     expect(match.phase).toBe('over');
     expect(match.winnerId).toBe(null);
@@ -242,7 +247,7 @@ describe('online match: every island plays the whole run', () => {
   it('alone in a match, dying ends it with no winner; beating the boss wins it', () => {
     const lost = makeMatch(1, { spawning: false });
     runMatch(lost, 10);
-    kill(lost, 'p1');
+    eliminate(lost, 'p1');
     runMatch(lost, 1);
     expect(lost.phase).toBe('over');
     expect(lost.winnerId).toBe(null);
@@ -272,8 +277,8 @@ describe('online match: lobby and summary', () => {
     expect(matchSummary(match)).toEqual({
       phase: 'waves', winnerId: null,
       players: [
-        { id: 'p1', level: 2, alive: true, round: 1, health: 6, maxHealth: 6, kills: 0, bossBeaten: false },
-        { id: 'p2', level: 1, alive: false, round: 1, health: 0, maxHealth: 6, kills: 0, bossBeaten: false },
+        { id: 'p1', level: 2, alive: true, round: 1, health: 6, maxHealth: 6, kills: 0, bossBeaten: false, inGulag: false, gulagUsed: false },
+        { id: 'p2', level: 1, alive: true, round: 1, health: 6, maxHealth: 6, kills: 0, bossBeaten: false, inGulag: true, gulagUsed: true },
       ],
     });
   });

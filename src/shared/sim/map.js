@@ -13,12 +13,13 @@ import { layoutProps, propSolid } from './props.js';
  * @property {import('./props.js').Prop[]} props - set dressing (empty unless the arena has `props: true`)
  * @property {Map<number, object[]>} solids - rectangles that block walking, by tile index
  * @property {{ x: number, y: number } | null} vendor - where the salesman stands ('V' tile)
- * @property {{ x: number, y: number }} spawn - world pixels (center of the 'P' tile)
+ * @property {{ x: number, y: number }} spawn - world pixels (center of 'P' or first numbered spawn)
+ * @property {{ x: number, y: number }[]} spawns - ordered spawn points ('1'..'6' or [spawn])
  */
 
 /**
  * Parses an arena definition ({ id, rows }) into a map.
- * Throws if rows differ in length, contain unknown characters, or have no single 'P'.
+ * Throws if rows differ in length, contain unknown characters, or have no 'P' or '1'..'6' spawn.
  * @param {{ id: string, rows: string[], props?: boolean }} arena
  * @param {number} tileSize
  * @returns {ArenaMap}
@@ -29,6 +30,7 @@ export function parseArena(arena, tileSize) {
   const tiles = new Uint8Array(width * height);
   let spawn = null;
   let vendor = null;
+  const numberedSpawns = [];
 
   arena.rows.forEach((row, y) => {
     if (row.length !== width) {
@@ -36,7 +38,8 @@ export function parseArena(arena, tileSize) {
     }
     for (let x = 0; x < width; x++) {
       const ch = row[x];
-      const type = TILE_CHARS[ch];
+      const isNumericSpawn = ch >= '1' && ch <= '6';
+      const type = isNumericSpawn ? TILE.SAND : TILE_CHARS[ch];
       if (type === undefined) {
         throw new Error(`Arena "${arena.id}": unknown tile '${ch}' at ${x},${y}`);
       }
@@ -46,11 +49,19 @@ export function parseArena(arena, tileSize) {
         if (spawn) throw new Error(`Arena "${arena.id}": more than one 'P' spawn tile`);
         spawn = { x: (x + 0.5) * tileSize, y: (y + 0.5) * tileSize };
       }
+      if (isNumericSpawn) {
+        numberedSpawns.push({ slot: Number(ch), x: (x + 0.5) * tileSize, y: (y + 0.5) * tileSize });
+      }
     }
   });
 
-  if (!spawn) throw new Error(`Arena "${arena.id}": no 'P' spawn tile`);
-  const map = { id: arena.id, width, height, tileSize, tiles, spawn, vendor, props: [], solids: new Map() };
+  const sortedSpawns = numberedSpawns.sort((a, b) => a.slot - b.slot).map(({ x, y }) => ({ x, y }));
+  if (!spawn && sortedSpawns.length === 0) {
+    throw new Error(`Arena "${arena.id}": no 'P' spawn tile`);
+  }
+  const resolvedSpawn = spawn ?? sortedSpawns[0];
+  const spawns = sortedSpawns.length > 0 ? sortedSpawns : [resolvedSpawn];
+  const map = { id: arena.id, width, height, tileSize, tiles, spawn: resolvedSpawn, spawns, vendor, props: [], solids: new Map() };
   if (arena.props) {
     map.props = layoutProps(map, (tx, ty) => tileAt(map, tx, ty));
     map.props.forEach((prop) => addSolid(map, propSolid(prop)));

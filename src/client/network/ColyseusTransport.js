@@ -6,6 +6,7 @@
 // Snapshots arrive config.net.snapshotRate times a second; SnapshotBuffer draws the
 // arena slightly in the past, between two of them, so movement stays smooth.
 import { parseArena } from '../../shared/sim/map.js';
+import { ARENAS } from '../../shared/content/arenas/index.js';
 import { decodeSnapshot } from '../../shared/net/snapshot.js';
 import { MSG } from '../../shared/net/messages.js';
 import { ABILITY_TYPES } from '../../shared/content/abilities/index.js';
@@ -30,6 +31,7 @@ export class ColyseusTransport {
     this.localPlayerId = room.sessionId;
     this.buffer = new SnapshotBuffer({ delay: DELAY_INTERVALS / config.net.snapshotRate });
     this.events = [];
+    this.feedEvents = [];
     this.alpha = 1;
     this.renderTimeValue = 0;
     this.seq = 0;
@@ -40,6 +42,9 @@ export class ColyseusTransport {
     this.pendingShop = null;
     /** Snapshots received, for the dev overlay. */
     this.stats = { snapshots: 0 };
+    this.allowProps = Boolean(arena.props);
+    this.arenaId = null;
+    this.mapId = arena.id ?? 'beach-clearing';
 
     /** Looks like a simulation world to the views; refilled from the snapshots. */
     this.world = {
@@ -50,6 +55,9 @@ export class ColyseusTransport {
       time: 0,
       tick: 0,
       paused: false,
+      cutsceneLeft: 0,
+      arenaId: 'island',
+      pvp: false,
       match: { phase: 'waves', round: 1, elapsed: 0 },
       players: [],
       enemies: [],
@@ -66,29 +74,29 @@ export class ColyseusTransport {
     this.shownPair = null;
     this.lastCardChoice = null;
 
-    /** Whose island the snapshots show: our own, or (once out) the player we watch. */
-    this.islandId = null;
-
     this.unsubscribe = room.onMessage(MSG.arena, (data) => {
       this.stats.snapshots++;
       const snapshot = decodeSnapshot(data, config);
       this.acceptSnapshot(snapshot, this.now());
     });
+    this.unsubscribeFeed = room.onMessage(MSG.feed, (data) => {
+      this.feedEvents.push({ type: data?.type ?? 'curseKillCredited', ...data });
+    });
   }
 
   /**
-   * Adds a snapshot. Every island holds exactly one player; when that player changes
-   * (we started watching someone else), the buffer starts over, so nothing slides from
-   * one island to the other.
+   * Adds a snapshot. When the logical arena changes (watching another player, entering
+   * Gulag, returning to island, or entering Final PvP), the buffer resets so nothing
+   * interpolates across arenas.
    * @param {object} snapshot - decoded
    * @param {number} now - local seconds
    */
   acceptSnapshot(snapshot, now) {
-    const owner = snapshot.players[0]?.id ?? this.islandId;
-    if (owner !== this.islandId) {
-      if (this.islandId !== null) this.resetBuffer();
-      this.islandId = owner;
+    const nextArena = snapshot.arenaId ?? `island:${snapshot.players[0]?.id ?? this.localPlayerId}`;
+    if (this.arenaId !== null && nextArena !== this.arenaId) {
+      this.resetBuffer();
     }
+    this.arenaId = nextArena;
     this.buffer.push(snapshot, now);
   }
 
@@ -99,14 +107,15 @@ export class ColyseusTransport {
     this.events = [];
   }
 
-  /** Id of the player whose island is drawn (ours until we watch someone). */
+  /** Id of the player whose perspective is drawn (ours when in the arena, else an active combatant). */
   get viewedPlayerId() {
-    return this.islandId ?? this.localPlayerId;
+    if (this.world.players.some((p) => p.id === this.localPlayerId)) return this.localPlayerId;
+    return this.world.players.find((p) => p.alive)?.id ?? this.world.players[0]?.id ?? this.localPlayerId;
   }
 
-  /** True while we are out and watching another player's island. */
+  /** True while we are watching another player's island or an arena we are not currently fighting in. */
   get spectating() {
-    return this.viewedPlayerId !== this.localPlayerId;
+    return Boolean(this.arenaId && !this.world.players.some((p) => p.id === this.localPlayerId));
   }
 
   /** @returns {object | undefined} the player whose island is drawn, as last drawn */
@@ -137,7 +146,12 @@ export class ColyseusTransport {
     // Watching someone else: our own player is out, so there is nothing to send.
     if (!this.spectating) {
       this.sendInput(input);
-      if (input.pick != null) this.room.send(MSG.pickCard, { index: input.pick });
+      if (input.pick != null) {
+        const payload = typeof input.pick === 'object'
+          ? { index: input.pick.index, targetId: input.pick.targetId ?? input.targetId ?? null }
+          : { index: input.pick, targetId: input.targetId ?? null };
+        this.room.send(MSG.pickCard, payload);
+      }
     }
 
     const sample = this.buffer.sample(this.now());
@@ -165,14 +179,16 @@ export class ColyseusTransport {
 
   /** @returns {object[]} events from the snapshots drawn since the last call */
   drainEvents() {
-    const events = this.events;
+    const events = this.events.length === 0 ? this.feedEvents : [...this.events, ...this.feedEvents];
     this.events = [];
+    this.feedEvents = [];
     return events;
   }
 
   /** Leaves the room (back to the menu). */
   leave() {
     this.unsubscribe?.();
+    this.unsubscribeFeed?.();
     return this.room.leave().catch(() => {});
   }
 
@@ -207,10 +223,11 @@ export class ColyseusTransport {
   fillRemotePlayers() {
     const players = this.room.state?.players;
     if (!players) return;
-    const me = this.getLocalPlayer();
-    if (me) me.name = players.get(this.localPlayerId)?.name ?? me.id;
+    for (const p of this.world.players) {
+      p.name = players.get(p.id)?.name ?? p.name ?? p.id;
+    }
     this.world.remotePlayers = [...players.entries()]
-      .filter(([id]) => id !== this.localPlayerId)
+      .filter(([id]) => !this.world.players.some((p) => p.id === id))
       .map(([id, p]) => ({
         id, name: p.name, alive: p.alive, level: p.level, round: p.round, health: p.health, maxHealth: p.maxHealth, kills: p.kills,
       }));
@@ -219,7 +236,18 @@ export class ColyseusTransport {
   /** Fills this.world with `to`, taking prevX / prevY from `from` for each entity. */
   fillWorld(from, to) {
     const w = this.world;
+    if (to.mapId && to.mapId !== this.mapId && ARENAS[to.mapId]) {
+      this.mapId = to.mapId;
+      const arenaDef = ARENAS[to.mapId];
+      w.map = parseArena(
+        { ...arenaDef, props: this.allowProps && arenaDef.props },
+        this.config.display.tileSize,
+      );
+    }
     w.time = to.worldTime;
+    w.cutsceneLeft = to.cutsceneLeft ?? 0;
+    w.arenaId = to.arenaId ?? 'island';
+    w.pvp = w.arenaId === 'pvp' || w.arenaId === 'gulag';
     w.match = to.match;
     w.players = withPrevious(from.players, to.players);
     w.enemies = withPrevious(from.enemies, to.enemies);

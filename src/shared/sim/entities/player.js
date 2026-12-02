@@ -18,6 +18,8 @@
  * @property {number} pendingLevelUps - level-ups whose card has not been picked yet
  * @property {Record<string, number>} abilities - ability id -> level
  * @property {import('../../content/effects/index.js').ActiveEffect[]} effects - timed buffs and debuffs
+ * @property {{ moveX: number, moveY: number, roll: boolean }[]} inputQueue - buffered inputs for inputDelay curse
+ * @property {{ curseId: string, sourceId: string, expiresAt: number }[]} recentCurses - recent debuffs for post-expiry kill credit
  * @property {object} stats - derived numbers (damage, fireRate...), see systems/abilities.js
  * @property {string[]|null} cardChoice - ability ids on offer while a level-up is open
  * @property {number} cardOpenedAt - world time when the current card choice opened (online: tells a new choice from the same one)
@@ -67,6 +69,8 @@ export function createPlayer(id, x, y, config) {
     pendingLevelUps: 0,
     abilities: {},
     effects: [],
+    inputQueue: [],
+    recentCurses: [],
     stats: null,
     cardChoice: null,
     cardOpenedAt: 0,

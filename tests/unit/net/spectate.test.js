@@ -20,6 +20,10 @@ const kill = (match, id) => {
   p.invulnerableTime = 0;
   damagePlayer(match.players.find((e) => e.id === id).world, p, 999);
 };
+const eliminate = (match, id) => {
+  match.players.find((e) => e.id === id).gulagUsed = true;
+  kill(match, id);
+};
 const tick = (match, n = 1) => {
   for (let i = 0; i < n; i++) stepMatch(match, {}, TICK);
 };
@@ -66,10 +70,10 @@ describe('spectating rules', () => {
 describe('watchers when the watched run ends', () => {
   it('keep seeing the ended island for the grace time, then move on to the next player', () => {
     const match = makeMatch(3);
-    kill(match, 'p1');
+    eliminate(match, 'p1');
     const watching = new Map([['p1', 'p2']]);
     const lostAt = new Map();
-    kill(match, 'p2');
+    eliminate(match, 'p2');
     for (let i = 0; i < GRACE; i++) {
       tick(match);
       updateWatchers(match, watching, lostAt, GRACE);
@@ -83,11 +87,11 @@ describe('watchers when the watched run ends', () => {
 
   it('keep the last island on screen when its end also ends the match', () => {
     const match = makeMatch(3);
-    kill(match, 'p1');
-    kill(match, 'p3');
+    eliminate(match, 'p1');
+    eliminate(match, 'p3');
     const watching = new Map([['p1', 'p2']]);
     const lostAt = new Map();
-    kill(match, 'p2');
+    eliminate(match, 'p2');
     tick(match); // the match sees that every run is over
     expect(match.phase).toBe('over');
     for (let i = 0; i <= GRACE; i++) {

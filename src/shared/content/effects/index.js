@@ -38,6 +38,15 @@ import { multiDirFire } from './multiDirFire.js';
 import { lifesteal } from './lifesteal.js';
 import { thorns } from './thorns.js';
 import { homing } from './homing.js';
+import { slow } from './curses/slow.js';
+import { invertControls } from './curses/invertControls.js';
+import { fogOfWar } from './curses/fogOfWar.js';
+import { drunkAim } from './curses/drunkAim.js';
+import { inputDelay } from './curses/inputDelay.js';
+import { randomTeleport } from './curses/randomTeleport.js';
+import { extraEnemies } from './curses/extraEnemies.js';
+import { weaponJam } from './curses/weaponJam.js';
+import { seagullSteal } from './curses/seagullSteal.js';
 
 export const doubleXp = {
   name: 'Double XP',
@@ -47,7 +56,22 @@ export const doubleXp = {
   },
 };
 
-export { totalShield, multiDirFire, lifesteal, thorns, homing };
+export {
+  totalShield,
+  multiDirFire,
+  lifesteal,
+  thorns,
+  homing,
+  slow,
+  invertControls,
+  fogOfWar,
+  drunkAim,
+  inputDelay,
+  randomTeleport,
+  extraEnemies,
+  weaponJam,
+  seagullSteal,
+};
 
 export const EFFECT_TYPES = Object.freeze({
   doubleXp,
@@ -56,4 +80,17 @@ export const EFFECT_TYPES = Object.freeze({
   lifesteal,
   thorns,
   homing,
+  slow,
+  invertControls,
+  fogOfWar,
+  drunkAim,
+  inputDelay,
+  randomTeleport,
+  extraEnemies,
+  weaponJam,
+  seagullSteal,
 });
+
+export const CURSE_IDS = Object.freeze(
+  Object.keys(EFFECT_TYPES).filter((id) => EFFECT_TYPES[id].kind === 'debuff'),
+);

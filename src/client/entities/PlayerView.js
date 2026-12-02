@@ -6,8 +6,20 @@ import { createHeroTextures } from '../gfx/hero.js';
 
 const WALK_FPS = 8;
 const HURT_FLASH_SECONDS = 0.12;
-/** Ring under the feet. One color per player in multiplayer; never purple (curses). */
-const RING_COLOR = 0x4de1ff;
+/** Ring colors under the feet. One color per player in multiplayer; never purple (curses). */
+export const RING_COLORS = Object.freeze([0x4de1ff, 0xffd23a, 0x5dff8a, 0xff6b6b, 0xff9f43, 0xf8f9fa]);
+
+/** Deterministic non-purple foot-ring color for a player id. */
+export function colorForPlayer(id) {
+  if (!id) return RING_COLORS[0];
+  let hash = 2166136261;
+  const str = String(id);
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return RING_COLORS[(hash >>> 0) % RING_COLORS.length];
+}
 
 export class PlayerView {
   /**
@@ -21,7 +33,7 @@ export class PlayerView {
     this.scene = scene;
     if (GFX.hud) {
       // Player marker ring: keeps the hero readable inside a horde (and colours players in multiplayer)
-      this.ring = scene.add.ellipse(0, 0, 18, 8).setStrokeStyle(1, RING_COLOR, 0.9).setDepth(DEPTH.SHADOW + 1);
+      this.ring = scene.add.ellipse(0, 0, 18, 8).setStrokeStyle(1, RING_COLORS[0], 0.9).setDepth(DEPTH.SHADOW + 1);
       this.dust = scene.add.particles(0, 0, 'px', {
         speed: { min: 4, max: 14 }, lifespan: 300, scale: { start: 0.8, end: 0 }, alpha: { start: 0.8, end: 0 },
         tint: [0xf6dfa8, 0xd4ad6a], gravityY: -10, emitting: false,
@@ -51,7 +63,7 @@ export class PlayerView {
     const s = Math.sin(p.aim);
 
     this.shadow.setPosition(rx, ry + 3);
-    this.ring?.setPosition(rx, ry + 3).setVisible(p.alive).setStrokeStyle(1, RING_COLOR, 0.55 + 0.35 * Math.sin(time * 5));
+    this.ring?.setPosition(rx, ry + 3).setVisible(p.alive).setStrokeStyle(1, colorForPlayer(p.id), 0.55 + 0.35 * Math.sin(time * 5));
 
     if (p.alive && p.stats?.invulnerable) {
       this.shieldAura

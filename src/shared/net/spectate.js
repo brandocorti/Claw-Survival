@@ -5,26 +5,42 @@
 import { getMatchPlayer } from '../sim/match.js';
 
 /**
- * True if this player's island is worth watching: their run is still going
- * (alive, and the final boss not beaten yet).
+ * True if this player is currently playing in an active arena and can be watched:
+ * either still alive on their island (before beating the boss), actively fighting
+ * in the Gulag arena, or alive in Final PvP.
  * @param {object} match
  * @param {string} id
  */
 export function isWatchable(match, id) {
+  if (match.phase === 'pvpCountdown' || match.phase === 'pvp') {
+    return Boolean(match.pvpWorld?.players.find((p) => p.id === id)?.alive);
+  }
   if (match.phase !== 'waves') return false;
   const entry = match.players.find((e) => e.id === id);
+  if (!entry || entry.eliminated) return false;
+  if (entry.inGulag) {
+    return Boolean(match.gulag?.world?.players.find((p) => p.id === id)?.alive);
+  }
   const player = getMatchPlayer(match, id);
-  return Boolean(entry?.world && player?.alive && entry.world.match.phase !== 'won');
+  return Boolean(entry.world && player?.alive && entry.world.match.phase !== 'won');
 }
 
 /**
- * True if this player may watch others: the match is running and their own run is over.
+ * True if this player may watch others: the match is running and they are out
+ * (or finished their island run and waiting, not currently inside Gulag).
+ * During PvP/PvPCountdown, anyone not currently alive in PvP may spectate.
  * @param {object} match
  * @param {string} viewerId
  */
 export function canSpectate(match, viewerId) {
   const entry = match.players.find((e) => e.id === viewerId);
-  return match.phase === 'waves' && Boolean(entry?.world) && !isWatchable(match, viewerId);
+  if (!entry?.world) return false;
+  if (match.phase === 'pvpCountdown' || match.phase === 'pvp') {
+    return !isWatchable(match, viewerId);
+  }
+  if (match.phase !== 'waves') return false;
+  if (entry.inGulag) return false;
+  return !isWatchable(match, viewerId);
 }
 
 /**

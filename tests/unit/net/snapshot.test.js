@@ -107,6 +107,8 @@ describe('arena snapshots', () => {
     const [p] = world.players;
     applyEffect(world, p, 'totalShield');
     applyEffect(world, p, 'doubleXp');
+    applyEffect(world, p, 'slow', { sourceId: 'p2' });
+    applyEffect(world, p, 'fogOfWar', { sourceId: 'p2' });
     const bp = spawnBuffPickup(world, 'homing', p.x + 25.43, p.y - 14.27, 12.5);
     const bomb = createBomb(world.nextId++, p.id, p.x, p.y, p.x + 80.12, p.y - 30.87, 0.65, 24, 5);
     bomb.elapsed = 0.25;
@@ -127,6 +129,8 @@ describe('arena snapshots', () => {
     expect(s.players[0].effects).toEqual([
       { id: 'totalShield', kind: 'buff', remaining: 4, duration: 4, sourceId: null },
       { id: 'doubleXp', kind: 'buff', remaining: 9, duration: 9, sourceId: null },
+      { id: 'slow', kind: 'debuff', remaining: 7, duration: 7, sourceId: null },
+      { id: 'fogOfWar', kind: 'debuff', remaining: 8, duration: 8, sourceId: null },
     ]);
     expect(s.buffPickups).toHaveLength(1);
     expect(s.buffPickups[0]).toMatchObject({ id: bp.id, effectId: 'homing', life: 12.5 });
@@ -149,5 +153,20 @@ describe('arena snapshots', () => {
     };
     walk({ ...data, v: [] }, 'snapshot');
     expect(floats).toEqual([]);
+  });
+
+  it('encodes arenaId, mapId, and cutsceneLeft as integer-only wire values', () => {
+    const world = busyWorld();
+    world.map.id = 'pvp-beach';
+    world.cutsceneLeft = 2.75;
+    const encoded = encodeSnapshot(world, [], undefined, 'pvp');
+    expect(encoded.a).toBe('pvp');
+    expect(Number.isInteger(encoded.mi)).toBe(true);
+    expect(Number.isInteger(encoded.cd)).toBe(true);
+
+    const decoded = decodeSnapshot(overTheWire(encoded), TEST_CONFIG);
+    expect(decoded.arenaId).toBe('pvp');
+    expect(decoded.mapId).toBe('pvp-beach');
+    expect(decoded.cutsceneLeft).toBeCloseTo(2.75, 2);
   });
 });

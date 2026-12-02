@@ -30,8 +30,13 @@ export function createGlowTextures(scene) {
 }
 
 export class Lighting {
-  /** @param {Phaser.Scene} scene @param {{ width: number, height: number }} display @param {object} map */
-  constructor(scene, display, map) {
+  /**
+   * @param {Phaser.Scene} scene
+   * @param {{ width: number, height: number }} display
+   * @param {object} map
+   * @param {'beach'|'gulag'|'pvp'} [preset='beach']
+   */
+  constructor(scene, display, map, preset = 'beach') {
     this.scene = scene;
     const { width: w, height: h } = display;
     createGlowTextures(scene);
@@ -58,15 +63,14 @@ export class Lighting {
     });
 
     const fixed = (o) => o.setScrollFactor(0).setOrigin(0);
+    this.wash = fixed(scene.add.rectangle(0, 0, w, h, 0x000000, 0)).setDepth(DEPTH.FX + 48).setVisible(false);
     this.sun = fixed(scene.add.image(0, 0, 'sunwash')).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.08).setDepth(DEPTH.FX + 50);
     this.vignette = fixed(scene.add.image(0, 0, 'vignette')).setDepth(DEPTH.FX + 51);
 
     // Colour grade (WebGL only): a little more saturation and contrast.
+    this.cm = null;
     try {
-      const cm = scene.cameras.main.postFX.addColorMatrix();
-      cm.saturate(0.15);
-      cm.contrast(0.05, true);
-      cm.brightness(0.95, true);
+      this.cm = scene.cameras.main.postFX.addColorMatrix();
     } catch { /* canvas renderer: skip */ }
 
     const W = map.width * map.tileSize;
@@ -82,6 +86,55 @@ export class Lighting {
       scale: 0.5, alpha: { onEmit: () => 0, onUpdate: (p, k, t) => 0.7 * Math.sin(t * Math.PI) }, tint: 0xfff1b0,
       frequency: 160, blendMode: 'ADD',
     }).setScrollFactor(0).setDepth(DEPTH.FX + 49);
+
+    this.setPreset(preset, map);
+  }
+
+  /**
+   * Switches atmosphere preset ('beach' | 'gulag' | 'pvp') and optionally updates map wrap bounds.
+   * @param {'beach'|'gulag'|'pvp'} preset
+   * @param {object} [map]
+   */
+  setPreset(preset = 'beach', map = null) {
+    this.preset = preset;
+    if (map) {
+      this.W = map.width * map.tileSize;
+      this.H = map.height * map.tileSize;
+    }
+    if (preset === 'gulag') {
+      this.wash.setVisible(true).setFillStyle(0x162238, 0.28);
+      this.sun.setTint(0x6b88b8).setAlpha(0.04);
+      this.vignette.setTint(0x10182a).setAlpha(1);
+      for (const c of this.clouds) c.setVisible(false);
+      if (this.cm) {
+        this.cm.reset();
+        this.cm.saturate(-0.15);
+        this.cm.contrast(0.12, true);
+        this.cm.brightness(0.84, true);
+      }
+    } else if (preset === 'pvp') {
+      this.wash.setVisible(true).setFillStyle(0xff8c38, 0.14);
+      this.sun.setTint(0xff9a3c).setAlpha(0.16);
+      this.vignette.setTint(0x3a1810).setAlpha(0.9);
+      for (const c of this.clouds) c.setVisible(true).setAlpha(0.06);
+      if (this.cm) {
+        this.cm.reset();
+        this.cm.saturate(0.25);
+        this.cm.contrast(0.08, true);
+        this.cm.brightness(0.98, true);
+      }
+    } else {
+      this.wash.setVisible(false);
+      this.sun.clearTint().setAlpha(0.08);
+      this.vignette.clearTint().setAlpha(1);
+      for (const c of this.clouds) c.setVisible(true).setAlpha(0.08);
+      if (this.cm) {
+        this.cm.reset();
+        this.cm.saturate(0.15);
+        this.cm.contrast(0.05, true);
+        this.cm.brightness(0.95, true);
+      }
+    }
   }
 
   update(dt) {

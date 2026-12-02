@@ -166,6 +166,27 @@ const HEART = [
   '...A...',
 ];
 
+/** Swooping purple-tinted seagull for the seagullSteal curse. */
+const SEAGULL = [
+  '.PP.....PP.',
+  'PPWP...PWPP',
+  '.PPPP.PPPP.',
+  '...PPPPP...',
+  '....PWP....',
+  '...VV.VV...',
+];
+
+/** Small purple X/fizzle spark for the weaponJam curse. */
+const JAM_SPARK = [
+  'P.....P',
+  '.W...W.',
+  '..P.P..',
+  '...W...',
+  '..P.P..',
+  '.W...W.',
+  'P.....P',
+];
+
 /**
  * Generates every placeholder texture. Call once, in BootScene.
  * @param {Phaser.Scene} scene
@@ -221,6 +242,8 @@ export function createSprites(scene) {
   createTextureFromGrid(scene, 'shieldAura', ringGrid(10, P.xpBar));
   createTextureFromGrid(scene, 'px', gridFromStrings(['WW', 'WW'], { W: P.white }));
   createTextureFromGrid(scene, 'ring', ringGrid(16, P.white));
+  createTextureFromGrid(scene, 'seagull', outlined(SEAGULL, { P: P.curse, V: P.curseDark, W: P.white }));
+  createTextureFromGrid(scene, 'jamSpark', gridFromStrings(JAM_SPARK, { P: P.curse, W: P.white }));
 
   for (const [value, gem] of Object.entries(GEMS)) {
     createTextureFromGrid(scene, `gem${value}`, outlined(gem.rows, gem.colors));

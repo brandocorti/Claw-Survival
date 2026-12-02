@@ -95,4 +95,17 @@ describe('status effects art and config', () => {
       }
     }
   });
+
+  it('curse descriptions fit the card (3 lines of 26 characters) and use characters the font has', () => {
+    for (const [id, def] of Object.entries(EFFECT_TYPES)) {
+      if (def.kind !== 'debuff') continue;
+      expect(def.name.length, id).toBeLessThanOrEqual(26);
+      const text = def.describe(CONFIG.effects[id]);
+      expect(text).not.toMatch(/undefined|NaN/);
+      expect(text.toUpperCase()).toMatch(/^[A-Z0-9 .,:!?\-+/'()%=]+$/);
+      const lines = wrapText(text, 26).split('\n');
+      expect(lines.length, text).toBeLessThanOrEqual(3);
+      for (const line of lines) expect(line.length, text).toBeLessThanOrEqual(26);
+    }
+  });
 });

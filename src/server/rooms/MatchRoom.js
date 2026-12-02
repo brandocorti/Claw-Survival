@@ -115,6 +115,7 @@ export class MatchRoom extends Room {
       if (summary) {
         summary.connected = false;
         summary.alive = false;
+        summary.inGulag = false;
       }
     }
     if (this.state.hostId === id) this.state.hostId = this.nextHost() ?? '';
@@ -146,6 +147,7 @@ export class MatchRoom extends Room {
     if (!pick || !stored) return;
     // Whether this index is a card on offer is checked by the simulation.
     stored.pick = pick.index;
+    stored.targetId = pick.targetId;
   }
 
   /** A player who is out asks to watch the next (step 1) or previous (step -1) player still playing. */
@@ -202,15 +204,20 @@ export class MatchRoom extends Room {
 
   // ---------------------------------------------------------------- simulation
 
+  isActivePhase() {
+    return this.match.phase === 'waves' || this.match.phase === 'pvpCountdown' || this.match.phase === 'pvp';
+  }
+
   /**
    * Runs as many fixed ticks as the real time allows (the interval timer is not exact).
    * @param {number} deltaMs
    */
   update(deltaMs) {
-    if (this.match.phase !== 'waves') {
+    if (!this.isActivePhase()) {
       this.accumulator = 0;
-      drainMatchEvents(this.match); // e.g. a match ended by a player leaving, outside a tick
+      const shouldSend = this.processMatchEvents(); // e.g. a match ended by a player leaving, outside a tick
       this.syncSummary();
+      if (shouldSend && this.clients.length > 0) this.sendSnapshots();
       return;
     }
     const dt = 1 / this.config.sim.tickRate;
@@ -227,41 +234,141 @@ export class MatchRoom extends Room {
 
   /** One fixed tick of the whole match. */
   tick(dt) {
-    if (this.match.phase !== 'waves') return;
+    if (!this.isActivePhase()) return;
     const inputs = {};
     for (const [id, stored] of this.inputs) {
       inputs[id] = { ...stored };
       stored.roll = false;
       stored.pick = null;
+      stored.targetId = null;
       stored.interact = false;
       stored.shop = null;
     }
-    for (const [id, bot] of this.bots) inputs[id] = botInput(bot, getMatchPlayer(this.match, id), this.config, dt);
+    const alivePlayerIds = this.match.players
+      .filter((e) => getMatchPlayer(this.match, e.id)?.alive)
+      .map((e) => e.id);
+    for (const [id, bot] of this.bots) {
+      const activePlayer = getMatchPlayer(this.match, id);
+      const aliveRivalIds = alivePlayerIds.filter((otherId) => otherId !== id);
+      inputs[id] = botInput(bot, activePlayer, this.config, dt, aliveRivalIds);
+    }
     stepMatch(this.match, inputs, dt);
     updateWatchers(this.match, this.watching, this.watchLostAt, this.config.net.spectateSwitchSeconds * this.config.sim.tickRate);
-    // When the match stops (someone won, or time is up: step 5 continues into the PvP),
-    // send the last snapshot at once so every client sees the final moment.
-    const ended = drainMatchEvents(this.match).some((e) => e.type === 'matchOver' || e.type === 'wavesOver');
+    // When the match transitions or ends, send a snapshot right away so every client sees it.
+    const immediate = this.processMatchEvents();
     this.ticksSinceSnapshot++;
-    if (ended || this.ticksSinceSnapshot >= this.config.sim.tickRate / this.config.net.snapshotRate) {
+    if (immediate || this.ticksSinceSnapshot >= this.config.sim.tickRate / this.config.net.snapshotRate) {
       this.sendSnapshots();
     }
   }
 
   /**
-   * Sends every client a snapshot of its own arena, or of the arena it is watching
+   * Drains match-level events, broadcasts feed/banner events via MSG.feed,
+   * and returns whether an immediate snapshot should be sent.
+   */
+  processMatchEvents() {
+    let immediate = false;
+    for (const e of drainMatchEvents(this.match)) {
+      if (e.type === 'curseKillCredited') {
+        const killerName = this.state.players.get(e.killerId)?.name ?? e.killerId;
+        const victimName = this.state.players.get(e.victimId)?.name ?? e.victimId;
+        this.broadcast(MSG.feed, {
+          type: 'curseKillCredited',
+          killerId: e.killerId,
+          victimId: e.victimId,
+          killerName,
+          victimName,
+          curseId: e.curseId,
+        });
+      } else if (e.type === 'gulagStarted') {
+        const playerIds = e.playerIds ?? [];
+        const playerNames = playerIds.map((id) => this.state.players.get(id)?.name ?? id);
+        for (const id of playerIds) {
+          this.watching.delete(id);
+          this.watchLostAt.delete(id);
+        }
+        this.broadcast(MSG.feed, {
+          type: 'gulagStarted',
+          mode: e.mode,
+          playerIds,
+          playerNames,
+        });
+        immediate = true;
+      } else if (e.type === 'gulagWon') {
+        const playerName = this.state.players.get(e.playerId)?.name ?? e.playerId;
+        this.broadcast(MSG.feed, {
+          type: 'gulagWon',
+          playerId: e.playerId,
+          playerName,
+        });
+        immediate = true;
+      } else if (e.type === 'gulagLost') {
+        const playerName = this.state.players.get(e.playerId)?.name ?? e.playerId;
+        this.broadcast(MSG.feed, {
+          type: 'gulagLost',
+          playerId: e.playerId,
+          playerName,
+        });
+      } else if (e.type === 'pvpStarted') {
+        const playerIds = e.playerIds ?? [];
+        const playerNames = playerIds.map((id) => this.state.players.get(id)?.name ?? id);
+        this.watching.clear();
+        this.watchLostAt.clear();
+        this.broadcast(MSG.feed, {
+          type: 'pvpStarted',
+          playerIds,
+          playerNames,
+        });
+        immediate = true;
+      } else if (e.type === 'matchOver' || e.type === 'wavesOver') {
+        immediate = true;
+      }
+    }
+    return immediate;
+  }
+
+  /**
+   * Sends every client a snapshot of the arena it is currently playing in or watching
    * (with the events since the last one). Each arena is encoded once, however many
    * clients get it; bots' arenas are drained too, so their events do not pile up.
    */
   sendSnapshots() {
     this.ticksSinceSnapshot = 0;
-    const encoded = new Map();
-    for (const entry of this.match.players) {
-      // The match clock keeps running while an arena is frozen (shop, card choice).
-      encoded.set(entry.id, encodeSnapshot(entry.world, drainEvents(entry.world), this.match.tick / this.config.sim.tickRate));
+    const serverTime = this.match.tick / this.config.sim.tickRate;
+
+    if (
+      (this.match.phase === 'pvpCountdown' || this.match.phase === 'pvp' || this.match.phase === 'over') &&
+      this.match.pvpWorld
+    ) {
+      const data = encodeSnapshot(this.match.pvpWorld, drainEvents(this.match.pvpWorld), serverTime, 'pvp');
+      for (const client of this.clients) {
+        client.send(MSG.arena, data);
+      }
+      return;
     }
+
+    const gulagWorld = this.match.gulag?.world ?? null;
+    const gulagSnap = gulagWorld
+      ? encodeSnapshot(gulagWorld, drainEvents(gulagWorld), serverTime, 'gulag')
+      : null;
+
+    const islands = new Map();
+    const entriesById = new Map();
+    for (const entry of this.match.players) {
+      entriesById.set(entry.id, entry);
+      if (!entry.world) continue;
+      if (entry.inGulag && gulagSnap) {
+        drainEvents(entry.world);
+        continue;
+      }
+      // The match clock keeps running while an arena is frozen (shop, card choice).
+      islands.set(entry.id, encodeSnapshot(entry.world, drainEvents(entry.world), serverTime, `island:${entry.id}`));
+    }
+
     for (const client of this.clients) {
-      const data = encoded.get(this.watching.get(client.sessionId) ?? client.sessionId);
+      const viewedId = this.watching.get(client.sessionId) ?? client.sessionId;
+      const viewedEntry = entriesById.get(viewedId);
+      const data = viewedEntry?.inGulag && gulagSnap ? gulagSnap : islands.get(viewedId);
       if (data) client.send(MSG.arena, data);
     }
   }
@@ -281,6 +388,8 @@ export class MatchRoom extends Room {
       s.maxHealth = p.maxHealth;
       s.kills = p.kills;
       s.bossBeaten = p.bossBeaten;
+      s.inGulag = p.inGulag;
+      s.gulagUsed = p.gulagUsed;
     }
   }
 
@@ -296,6 +405,8 @@ export class MatchRoom extends Room {
     s.maxHealth = this.config.player.maxHealth;
     s.kills = 0;
     s.bossBeaten = false;
+    s.inGulag = false;
+    s.gulagUsed = false;
     s.connected = true;
     s.isBot = isBot;
     this.state.players.set(id, s);

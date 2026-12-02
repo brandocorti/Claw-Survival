@@ -7,6 +7,8 @@ import { matchMaker } from '@colyseus/core';
 import { createGameServer, ROOM_NAME } from '../../../src/server/createServer.js';
 import { getMatchPlayer } from '../../../src/shared/sim/match.js';
 import { damagePlayer } from '../../../src/shared/sim/systems/damage.js';
+import { grantXp } from '../../../src/shared/sim/systems/xp.js';
+import { EFFECT_TYPES } from '../../../src/shared/content/effects/index.js';
 import { decodeSnapshot } from '../../../src/shared/net/snapshot.js';
 import { CONFIG } from '../../../src/shared/config.js';
 
@@ -205,16 +207,18 @@ describe('online room', () => {
     // The bot dies in its arena, the host a little later: every run is over, so the match
     // ends and the host, who lasted longer, wins.
     const match = serverRoom(host.roomId).match;
-    const killNow = (id) => {
+    const eliminateNow = (id) => {
+      const entry = match.players.find((e) => e.id === id);
+      entry.gulagUsed = true;
       const p = getMatchPlayer(match, id);
       p.invulnerableTime = 0;
       p.pveImmune = false;
-      damagePlayer(match.players.find((e) => e.id === id).world, p, 999);
+      damagePlayer(entry.world, p, 999);
     };
-    killNow('bot-1');
+    eliminateNow('bot-1');
     await new Promise((r) => setTimeout(r, 200));
     expect(host.state.phase).toBe('waves'); // a death alone does not end the match
-    killNow(host.sessionId);
+    eliminateNow(host.sessionId);
     await waitFor(host, (s) => s.phase === 'over' && s.winnerId === host.sessionId);
 
     let dropped = null;
@@ -237,11 +241,13 @@ describe('online room', () => {
     host.send('start');
     await waitFor(host, (s) => s.phase === 'waves');
     const match = serverRoom(host.roomId).match;
-    const killNow = (id) => {
+    const eliminateNow = (id) => {
+      const entry = match.players.find((e) => e.id === id);
+      entry.gulagUsed = true;
       const p = getMatchPlayer(match, id);
       p.invulnerableTime = 0;
       p.pveImmune = false;
-      damagePlayer(match.players.find((e) => e.id === id).world, p, 999);
+      damagePlayer(entry.world, p, 999);
     };
     const islandBecomes = async (id, ms = 3000) => {
       const start = Date.now();
@@ -256,7 +262,7 @@ describe('online room', () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(island).toBe(host.sessionId);
 
-    killNow(host.sessionId);
+    eliminateNow(host.sessionId);
     host.send('spectate', { step: 1 });
     await islandBecomes('bot-1');
     host.send('spectate', { step: 1 });
@@ -265,7 +271,7 @@ describe('online room', () => {
     await islandBecomes('bot-1');
 
     // The watched bot is out: its end shows for a moment, then the next player still playing.
-    killNow('bot-1');
+    eliminateNow('bot-1');
     await new Promise((r) => setTimeout(r, CONFIG.net.spectateSwitchSeconds * 1000 * 0.5));
     expect(island).toBe('bot-1');
     await islandBecomes('bot-2', CONFIG.net.spectateSwitchSeconds * 1000 + 2000);
@@ -278,5 +284,99 @@ describe('online room', () => {
     host.send('start');
     await waitFor(host, (s) => s.phase === 'waves');
     await expect(new Client(endpoint).joinById(host.roomId, { name: 'Late' })).rejects.toThrow();
+  });
+
+  it('a client can pick a curse card with targetId over WebSocket; bad or self targetIds are safely ignored', async () => {
+    const host = await connect((c) => c.create(ROOM_NAME, { name: 'Maria', bots: 1, botsTough: true }));
+    await waitFor(host, (s) => s.players.size === 2);
+    host.send('start');
+    await waitFor(host, (s) => s.phase === 'waves');
+
+    const match = serverRoom(host.roomId).match;
+    const hostEntry = match.players.find((e) => e.id === host.sessionId);
+    const botEntry = match.players.find((e) => e.id === 'bot-1');
+    const me = getMatchPlayer(match, host.sessionId);
+    const bot = getMatchPlayer(match, 'bot-1');
+
+    // Grant XP for exactly 1 level-up so host opens a card choice containing a curse
+    grantXp(hostEntry.world, me, 5);
+    const start = Date.now();
+    while (!me.cardChoice) {
+      if (Date.now() - start > 2000) throw new Error('card choice did not open');
+      await new Promise((r) => setTimeout(r, 20));
+    }
+
+    const curseIdx = me.cardChoice.findIndex((id) => EFFECT_TYPES[id]?.kind === 'debuff');
+    expect(curseIdx).toBeGreaterThanOrEqual(0);
+    const curseId = me.cardChoice[curseIdx];
+
+    // Bad / self targetIds should be safely ignored without closing cardChoice or disconnecting
+    for (const badTarget of [null, host.sessionId, 123, '']) {
+      host.send('pickCard', { index: curseIdx, targetId: badTarget });
+    }
+    await new Promise((r) => setTimeout(r, 200));
+    expect(me.cardChoice).not.toBe(null);
+    expect(host.state.phase).toBe('waves');
+
+    // Valid rival targetId delivers the curse to bot-1
+    let sawBotCurseEvent = false;
+    const origPush = botEntry.world.events.push.bind(botEntry.world.events);
+    botEntry.world.events.push = (...items) => {
+      for (const item of items) {
+        if (item?.type === 'curseReceived' && item.curseId === curseId && item.senderId === host.sessionId) {
+          sawBotCurseEvent = true;
+        }
+      }
+      return origPush(...items);
+    };
+
+    host.send('pickCard', { index: curseIdx, targetId: 'bot-1' });
+    const deliverStart = Date.now();
+    while (me.cardChoice !== null || !sawBotCurseEvent) {
+      if (Date.now() - deliverStart > 2000) throw new Error('curse was not delivered to bot-1');
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(me.cardChoice).toBe(null);
+    expect(sawBotCurseEvent).toBe(true);
+    expect(bot.alive).toBe(true);
+  });
+
+  it('streams Gulag and Final PvP snapshots when players enter Gulag and when 2+ beat the Crab Emperor', async () => {
+    const host = await connect((c) => c.create(ROOM_NAME, { name: 'Maria', bots: 1, botsTough: true }));
+    await waitFor(host, (s) => s.players.size === 2);
+    const snapshots = [];
+    host.onMessage('arena', (data) => snapshots.push(decodeSnapshot(data, CONFIG)));
+
+    host.send('start');
+    await waitFor(host, (s) => s.phase === 'waves');
+
+    const match = serverRoom(host.roomId).match;
+    const hostEntry = match.players.find((e) => e.id === host.sessionId);
+    const botEntry = match.players.find((e) => e.id === 'bot-1');
+
+    // First island death sends host to Gulag and streams arenaId='gulag'
+    const hostPlayer = getMatchPlayer(match, host.sessionId);
+    hostPlayer.invulnerableTime = 0;
+    damagePlayer(hostEntry.world, hostPlayer, 999);
+
+    await waitFor(host, (s) => s.players.get(host.sessionId)?.inGulag === true && s.players.get(host.sessionId)?.gulagUsed === true);
+    const gulagSnapStart = Date.now();
+    while (!snapshots.some((s) => s.arenaId === 'gulag' && s.mapId === 'gulag-pit')) {
+      if (Date.now() - gulagSnapStart > 3000) throw new Error('no gulag snapshot received');
+      await new Promise((r) => setTimeout(r, 20));
+    }
+
+    // Both players beat Crab Emperor -> Final PvP transitions and streams arenaId='pvp'
+    hostEntry.inGulag = false;
+    hostEntry.world.match.phase = 'won';
+    botEntry.world.match.phase = 'won';
+
+    await waitFor(host, (s) => s.phase === 'pvpCountdown' || s.phase === 'pvp');
+    const pvpSnapStart = Date.now();
+    while (!snapshots.some((s) => s.arenaId === 'pvp' && s.mapId === 'pvp-beach')) {
+      if (Date.now() - pvpSnapStart > 3000) throw new Error('no pvp snapshot received');
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(snapshots.some((s) => s.arenaId === 'pvp' && s.players.length === 2)).toBe(true);
   });
 });

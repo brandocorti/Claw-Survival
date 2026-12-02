@@ -6,6 +6,19 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-12-02 — Milestones 7 & 8: Gulag comeback, Final PvP, and PvP combat symmetry — commit (pending)
+- **Type:** feature
+- **What changed:**
+  - **Gulag comeback system (Milestone 7):** First-time island death sends an eligible player to the Gulag (`inGulag: true`, `gulagUsed: true`) in `'survival'` mode on `GULAG_ARENA` (`gulag-pit`). Surviving `soloSurvivalSeconds` returns the player to their island (`returnHealthFraction` health, `returnGraceSeconds` invulnerability, `gulagWon`); dying in Gulag eliminates permanently (`gulagLost`). A second dead player entering while survival is active clears enemies and upgrades the pit to a 1v1 `'duel'` where the winner returns and the loser is permanently eliminated. Second island death (`gulagUsed === true`) eliminates immediately without re-entering Gulag, and `closeGulag` closes the pit when Final PvP begins.
+  - **Final PvP & PvP combat symmetry (Milestone 8):** When 2+ players beat their Crab Emperor, `match.phase` transitions `'waves' -> 'pvpCountdown' -> 'pvp'` on `PVP_ARENA` (`pvp-beach`), cloning island builds, clearing curses, and applying `healBefore` until the last survivor wins (`'over'`). When only 1 player beats the Crab Emperor (others eliminated), that player wins directly without PvP. In `world.pvp === true`, auto-aim, player bullets, `homing`, `bombCannon`/`queueExplosion` (with `ignorePlayerId`), `orbitShield` (L1–L2 block, L3+ reflect), `orbitCoconuts`, `fireTrail`, `thorns` (`pvpDamage`, non-recursive), and `lifesteal` (`onRivalDamaged`) operate symmetrically against rival players.
+  - **Server, network & client:** Snapshots encode `arenaId`, `mapId` (`ARENA_IDS` index), and `cutsceneLeft` as integer wire values; `MatchRoom` streams Gulag (`arenaId: 'gulag'`) and Final PvP (`arenaId: 'pvp'`) snapshots and syncs `inGulag`/`gulagUsed` in `PlayerSummary`; `ColyseusTransport`, `GameScene`, `PlayerView`, `lighting.js`, and `Hud.js` handle arena transitions, presets, 6-color player rings, and Gulag/PvP HUD states.
+- **Modules/files touched:**
+  - Shared/sim: `src/shared/config.js`, `src/shared/protocol.js`, `src/shared/sim/map.js`, `src/shared/sim/world.js`, `src/shared/sim/match.js`, `src/shared/sim/systems/gulag.js`, `src/shared/sim/systems/combat.js`, `src/shared/sim/systems/abilities.js`, `src/shared/sim/systems/damage.js`, `src/shared/content/arenas/{gulag,pvpBeach,index}.js`, `src/shared/content/abilities/{bombCannon,orbitShield}.js`, `src/shared/content/effects/{thorns,lifesteal}.js`, `src/shared/net/{snapshot,spectate}.js`.
+  - Server & client: `src/server/rooms/{schema,MatchRoom}.js`, `src/client/network/ColyseusTransport.js`, `src/client/entities/PlayerView.js`, `src/client/gfx/lighting.js`, `src/client/scenes/GameScene.js`, `src/client/ui/Hud.js`.
+  - Tests: `tests/unit/helpers/fixtures.js`, `tests/unit/sim/gulag.test.js` (new), `tests/unit/sim/pvp.test.js` (new), `tests/unit/sim/match.test.js`, `tests/unit/net/spectate.test.js`, `tests/unit/net/snapshot.test.js`, `tests/integration/server/matchRoom.test.js`.
+- **Evidence:** `npm run smoke` passed all 38 test files (347 tests) and Vite production build (`dist/` built in 3.54s).
+- **Prompt log:** [Milestones 7 & 8: Gulag & Final PvP](prompt-log.md#milestones-7--8-gulag-comeback--final-pvp--2026-12-02).
+
 ### 2026-11-30 — Online play lands on main — alvarofeher — commit (pending)
 - **Type:** feature (merge of `tryingOnline` into `main`)
 - **What changed:** `main` now has everything from the online branch: online rooms with codes and bots, one

@@ -38,6 +38,7 @@ const NO_INPUT = Object.freeze(createEmptyInput());
  * @param {object} [options.enemyTypes] - behaviour registry (tests can inject their own)
  * @param {object} [options.abilityTypes] - ability registry
  * @param {object} [options.effectTypes] - timed status effect registry
+ * @param {boolean} [options.pvp] - true = enable player-vs-player targeting and damage (Gulag duels, Final PvP)
  * @param {'boss'|'external'} [options.finale] - what happens when the waves end: the final boss duel (solo),
  *   or stop and let the online match decide (it starts the PvP)
  */
@@ -47,6 +48,7 @@ export function createWorld({
   seed = 1,
   spawning = true,
   cards = true,
+  pvp = false,
   enemyTypes = ENEMY_TYPES,
   abilityTypes = ABILITY_TYPES,
   effectTypes = EFFECT_TYPES,
@@ -62,6 +64,7 @@ export function createWorld({
     effectTypes,
     spawning,
     cards,
+    pvp,
     finale,
     /** True while a player in this arena is choosing a card or shopping, or the boss entrance plays: nothing moves. */
     paused: false,

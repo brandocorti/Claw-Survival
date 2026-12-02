@@ -1,22 +1,62 @@
 // Level-up cards: offers a choice for each pending level-up and applies the pick.
-// Bad perks (milestone 6) will be offered through this same choice.
+// Online matches (world.cursesEnabled) also offer curses from CURSE_IDS.
 import { gainAbility } from './abilities.js';
+import { CURSE_IDS, EFFECT_TYPES } from '../../content/effects/index.js';
+
+function getAvailableCurses(world) {
+  if (!world.cursesEnabled) return [];
+  const effects = world.effectTypes ?? EFFECT_TYPES;
+  const base = CURSE_IDS.filter((id) => effects[id]?.kind === 'debuff' && world.config.effects?.[id]);
+  for (const id of Object.keys(effects)) {
+    if (effects[id]?.kind === 'debuff' && world.config.effects?.[id] && !base.includes(id)) {
+      base.push(id);
+    }
+  }
+  return base;
+}
+
+function isCurseCard(world, id) {
+  return (world.effectTypes ?? EFFECT_TYPES)?.[id]?.kind === 'debuff';
+}
 
 /**
- * Draws up to `count` different abilities the player can still level up.
+ * Draws up to `count` different cards (abilities, plus curses when world.cursesEnabled is true).
  * With `peek`, only tells whether any are left (no random numbers used).
- * @returns {string[]} ability ids (empty when everything is maxed)
+ * @returns {string[]} ability and/or curse ids (empty when nothing is left)
  */
 export function drawCards(world, player, count, { peek = false } = {}) {
-  const pool = Object.keys(world.abilityTypes).filter(
+  const abilityPool = Object.keys(world.abilityTypes).filter(
     (id) => (player.abilities[id] ?? 0) < world.config.abilities[id].maxLevel,
   );
-  if (peek) return pool.slice(0, count);
-  const drawn = [];
-  while (drawn.length < count && pool.length > 0) {
-    drawn.push(pool.splice(world.rng.int(0, pool.length - 1), 1)[0]);
+  const cursePool = getAvailableCurses(world);
+  const rawCurseTarget = cursePool.length > 0 ? Math.max(0, world.config.curses?.cardsPerOffer ?? 1) : 0;
+  const curseCount = Math.min(count, rawCurseTarget, cursePool.length);
+
+  if (peek) {
+    const abCount = Math.min(abilityPool.length, count - curseCount);
+    const curCount = curseCount > 0 ? Math.min(cursePool.length, count - abCount) : 0;
+    return [...abilityPool.slice(0, abCount), ...cursePool.slice(0, curCount)];
   }
-  return drawn;
+
+  const drawnAbilities = [];
+  const abilityTarget = count - curseCount;
+  while (drawnAbilities.length < abilityTarget && abilityPool.length > 0) {
+    drawnAbilities.push(abilityPool.splice(world.rng.int(0, abilityPool.length - 1), 1)[0]);
+  }
+
+  const drawnCurses = [];
+  if (rawCurseTarget > 0) {
+    const remainingSlots = count - drawnAbilities.length;
+    while (drawnCurses.length < remainingSlots && cursePool.length > 0) {
+      drawnCurses.push(cursePool.splice(world.rng.int(0, cursePool.length - 1), 1)[0]);
+    }
+  }
+
+  while (drawnAbilities.length + drawnCurses.length < count && abilityPool.length > 0) {
+    drawnAbilities.push(abilityPool.splice(world.rng.int(0, abilityPool.length - 1), 1)[0]);
+  }
+
+  return [...drawnAbilities, ...drawnCurses];
 }
 
 /**
@@ -31,14 +71,44 @@ export function updateCards(world, inputs) {
       p.cardChoice = null;
       continue;
     }
-    if (p.cardChoice) applyPick(world, p, inputs[p.id]?.pick);
+    if (p.cardChoice) {
+      const inp = inputs[p.id];
+      applyPick(world, p, inp?.pick, inp?.targetId ?? null);
+    }
     if (!p.cardChoice && !p.shopOpen && p.pendingLevelUps > 0) offer(world, p);
   }
 }
 
-function applyPick(world, player, pick) {
-  const id = Number.isInteger(pick) ? player.cardChoice[pick] : undefined;
+/**
+ * Applies a card pick (index or `{ index, targetId }`) for a player with an open choice.
+ * @param {object} world
+ * @param {import('../entities/player.js').Player} player
+ * @param {number|{ index: number, targetId?: string|null }|null|undefined} pick
+ * @param {string|null} [targetId]
+ */
+export function applyPick(world, player, pick, targetId = null) {
+  const index = typeof pick === 'object' && pick !== null ? pick.index : pick;
+  const resolvedTargetId =
+    (typeof pick === 'object' && pick !== null ? pick.targetId : undefined) ?? targetId ?? null;
+  const id = Number.isInteger(index) ? player.cardChoice[index] : undefined;
   if (id === undefined) return; // nothing picked yet, or not a card on offer
+
+  if (isCurseCard(world, id)) {
+    if (world.cursesEnabled) {
+      if (typeof resolvedTargetId !== 'string' || resolvedTargetId.length === 0 || resolvedTargetId === player.id) {
+        return; // wait until a valid rival target is chosen
+      }
+      player.cardChoice = null;
+      player.pendingLevelUps--;
+      world.events.push({ type: 'curseSent', senderId: player.id, targetId: resolvedTargetId, curseId: id });
+      return;
+    }
+    // Last rival died while the choice was open: consume without sending or gaining an ability.
+    player.cardChoice = null;
+    player.pendingLevelUps--;
+    return;
+  }
+
   player.cardChoice = null;
   player.pendingLevelUps--;
   const level = gainAbility(world, player, id);

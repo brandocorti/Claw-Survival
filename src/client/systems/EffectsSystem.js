@@ -44,6 +44,7 @@ export class EffectsSystem {
     this.redSparks = burst([P.enemyShot, P.white]);
     this.healSparks = burst(['#5dff8a', P.white]);
     this.shieldSparks = burst([P.xpBar, P.white]);
+    this.curseSparks = burst([P.curse, '#5e1da6', P.white]);
     this.fire = burst([P.explosion, P.shotRim, P.shotCore], { speed: { min: 40, max: 140 }, lifespan: { min: 200, max: 450 } });
     this.debris = Object.fromEntries(
       Object.entries(DEBRIS).map(([type, colors]) => [
@@ -154,6 +155,18 @@ export class EffectsSystem {
           this.rubble.explode(10, e.x, e.y);
           this.shake(110, 0.004);
           break;
+        case 'weaponJammed':
+          this.weaponJamSpark(e.x, e.y - this.shotHeight);
+          this.curseSparks.explode(4, e.x, e.y - this.shotHeight);
+          break;
+        case 'playerTeleported':
+          this.curseSparks.explode(10, e.fromX, e.fromY - 6);
+          this.curseSparks.explode(10, e.x, e.y - 6);
+          break;
+        case 'seagullStole':
+          this.seagullSwoop(e.x, e.y);
+          this.curseSparks.explode(5, e.x, e.y - 4);
+          break;
         default:
           break;
       }
@@ -211,6 +224,33 @@ export class EffectsSystem {
         ring.setVisible(false);
         this.rings.push(ring);
       },
+    });
+  }
+
+  /** Brief purple fizzle spark at the weapon when a shot jams. */
+  weaponJamSpark(x, y) {
+    const img = this.scene.add.image(Math.round(x), Math.round(y), 'jamSpark').setDepth(DEPTH.FX + 1);
+    this.scene.tweens.add({
+      targets: img,
+      alpha: 0,
+      scale: 1.4,
+      duration: 220,
+      ease: 'Quad.Out',
+      onComplete: () => img.destroy(),
+    });
+  }
+
+  /** Swooping purple seagull across the cursed player when stealing XP. */
+  seagullSwoop(x, y) {
+    const baseY = Math.round(y - 8);
+    const gull = this.scene.add.image(Math.round(x - 22), baseY - 12, 'seagull').setDepth(DEPTH.FX + 1);
+    this.scene.tweens.chain({
+      targets: gull,
+      tweens: [
+        { x: Math.round(x), y: baseY, duration: 180, ease: 'Quad.In' },
+        { x: Math.round(x + 24), y: baseY - 14, alpha: 0, duration: 220, ease: 'Quad.Out' },
+      ],
+      onComplete: () => gull.destroy(),
     });
   }
 }

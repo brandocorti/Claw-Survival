@@ -18,6 +18,9 @@ export function applyEffect(world, player, id, options = {}) {
   const sourceId = options.sourceId ?? null;
   if (def.instant) {
     const instantEffect = { id, kind: def.kind, remaining: 0, duration: 0, sourceId };
+    if (def.kind === 'debuff' && sourceId != null) {
+      recordRecentCurse(world, player, id, sourceId, 0);
+    }
     def.onApply?.(world, player, instantEffect, cfg);
     world.events.push({
       type: 'effectApplied',
@@ -44,6 +47,10 @@ export function applyEffect(world, player, id, options = {}) {
   } else {
     active = { id, kind: def.kind, remaining: duration, duration, sourceId };
     player.effects.push(active);
+  }
+
+  if (def.kind === 'debuff' && sourceId != null) {
+    recordRecentCurse(world, player, id, sourceId, active.remaining);
   }
 
   def.onApply?.(world, player, active, cfg);
@@ -122,4 +129,15 @@ export function clearEffects(world, player) {
     def?.onExpire?.(world, player, effect, cfg);
   }
   refreshStats(world, player);
+}
+
+/**
+ * Records a debuff application so curse kills still credit the sender during the post-expiry grace window.
+ */
+function recordRecentCurse(world, player, curseId, sourceId, duration) {
+  if (!player.recentCurses) player.recentCurses = [];
+  const grace = world.config.curses?.compensationGraceSeconds ?? 5;
+  const expiresAt = world.time + duration + grace;
+  player.recentCurses = player.recentCurses.filter((c) => c.expiresAt >= world.time);
+  player.recentCurses.push({ curseId, sourceId, expiresAt });
 }

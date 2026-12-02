@@ -45,18 +45,42 @@ export function damagePlayer(world, player, amount, source = null) {
   }
 
   if (player.health === 0) {
-    const curseSources = (player.effects ?? [])
-      .filter((e) => e.kind === 'debuff' && e.sourceId != null)
-      .map((e) => e.sourceId);
+    const { curseSources, lastCurseId } = collectCurseAttribution(world, player);
     player.alive = false;
     player.rolling = false;
     player.targetId = null;
     player.cardChoice = null; // online a dead player's arena stops, so close the choice now
     clearEffects(world, player);
-    world.events.push({ type: 'playerDied', playerId: player.id, x: player.x, y: player.y, source: normalizedSource, curseSources });
+    world.events.push({
+      type: 'playerDied',
+      playerId: player.id,
+      x: player.x,
+      y: player.y,
+      source: normalizedSource,
+      curseSources,
+      lastCurseId,
+    });
   } else {
     player.invulnerableTime = world.config.player.hitInvulnerability;
     world.events.push({ type: 'playerHit', playerId: player.id, x: player.x, y: player.y, health: player.health, source: normalizedSource });
+  }
+
+  if (isPvp && normalizedSource?.attackerId != null && normalizedSource.attackerId !== player.id) {
+    const attacker = world.players.find((p) => p.id === normalizedSource.attackerId);
+    if (attacker) {
+      if (!player.alive) attacker.kills++;
+      if (attacker.alive) {
+        for (const effect of [...(attacker.effects ?? [])]) {
+          world.effectTypes?.[effect.id]?.onRivalDamaged?.(
+            world,
+            attacker,
+            effect,
+            world.config.effects?.[effect.id],
+            { target: player, amount, killed: !player.alive },
+          );
+        }
+      }
+    }
   }
   return true;
 }
@@ -138,8 +162,13 @@ export function processExplosions(world) {
     world.events.push({ type: 'explosion', x, y, radius: stats.radius });
 
     for (const p of world.players) {
+      if (stats.ignorePlayerId != null && p.id === stats.ignorePlayerId) continue;
       if (Math.hypot(p.x - x, p.y - y) <= stats.radius + world.config.player.radius) {
-        damagePlayer(world, p, stats.playerDamage, { kind: 'explosion', attackerId: creditId });
+        const source =
+          world.pvp && creditId != null && p.id !== creditId
+            ? { kind: 'pvp', attackerId: creditId }
+            : { kind: 'explosion', attackerId: creditId };
+        damagePlayer(world, p, stats.playerDamage, source);
       }
     }
     for (const e of world.enemies) {
@@ -149,4 +178,38 @@ export function processExplosions(world) {
       }
     }
   }
+}
+
+/**
+ * Collects unique curse sender ids (newest first) from recent curses within grace and active debuffs.
+ * @returns {{ curseSources: string[], lastCurseId: string|null }}
+ */
+function collectCurseAttribution(world, player) {
+  const seen = new Set();
+  const curseSources = [];
+  let lastCurseId = null;
+
+  const recent = player.recentCurses ?? [];
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const entry = recent[i];
+    if (!entry || entry.sourceId == null || entry.expiresAt < world.time) continue;
+    if (!lastCurseId) lastCurseId = entry.curseId ?? null;
+    if (!seen.has(entry.sourceId)) {
+      seen.add(entry.sourceId);
+      curseSources.push(entry.sourceId);
+    }
+  }
+
+  const effects = player.effects ?? [];
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const ef = effects[i];
+    if (!ef || ef.kind !== 'debuff' || ef.sourceId == null) continue;
+    if (!lastCurseId) lastCurseId = ef.id ?? null;
+    if (!seen.has(ef.sourceId)) {
+      seen.add(ef.sourceId);
+      curseSources.push(ef.sourceId);
+    }
+  }
+
+  return { curseSources, lastCurseId };
 }

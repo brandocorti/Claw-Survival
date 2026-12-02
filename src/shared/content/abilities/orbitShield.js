@@ -43,7 +43,7 @@ export const orbitShield = {
     const positions = shieldPositions(player, world.time, level, cfg);
     for (const at of positions) {
       for (const b of world.bullets) {
-        if (b.team === 'enemy' && b.life > 0) {
+        if (b.life > 0 && (b.team === 'enemy' || (world.pvp && b.ownerId !== player.id))) {
           const distSq = (b.x - at.x) ** 2 + (b.y - at.y) ** 2;
           const hitDist = b.radius + cfg.radius;
           if (distSq <= hitDist * hitDist) {

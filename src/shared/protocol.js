@@ -10,12 +10,13 @@
  * @property {boolean} roll - roll pressed since the last tick (edge, not held)
  * @property {boolean} [interact] - E pressed since the last tick
  * @property {'buy'|'close'|null} [shop] - choice in the salesman's panel
- * @property {number|null} [pick] - index of the level-up card chosen, or null
+ * @property {number|{ index: number, targetId?: string|null }|null} [pick] - index (or pick payload) of the level-up card chosen, or null
+ * @property {string|null} [targetId] - rival player id when picking a curse card
  */
 
 /** @returns {PlayerInput} an input with nothing pressed */
 export function createEmptyInput() {
-  return { moveX: 0, moveY: 0, roll: false, pick: null, interact: false, shop: null };
+  return { moveX: 0, moveY: 0, roll: false, pick: null, targetId: null, interact: false, shop: null };
 }
 
 /**
@@ -51,10 +52,23 @@ export function createEmptyInput() {
  *   | { type: 'totalShieldBlocked', playerId: string, x: number, y: number, source: any }
  *   | { type: 'shieldBlocked', playerId: string, x: number, y: number }
  *   | { type: 'shieldReflected', playerId: string, x: number, y: number }
- *   | { type: 'thornsHit', playerId: string, enemyId: number, x: number, y: number, damage: number }
+ *   | { type: 'thornsHit', playerId: string, enemyId: number|null, targetPlayerId?: string, x: number, y: number, damage: number }
  *   | { type: 'lifestealHeal', playerId: string, x: number, y: number, health: number }
  *   | { type: 'bombLaunched', playerId: string, x: number, y: number, targetX: number, targetY: number }
  *   | { type: 'volcanoStarted', count: number }
  *   | { type: 'volcanoRockWarning', id: number, x: number, y: number, radius: number, duration: number }
- *   | { type: 'volcanoRockImpact', id: number, x: number, y: number, radius: number }} SimEvent
+ *   | { type: 'volcanoRockImpact', id: number, x: number, y: number, radius: number }
+ *   | { type: 'curseSent', senderId: string, targetId: string, curseId: string }
+ *   | { type: 'curseReceived', playerId: string, curseId: string, senderId: string }
+ *   | { type: 'curseKillCredited', killerId: string, victimId: string, curseId: string|null }
+ *   | { type: 'playerTeleported', playerId: string, fromX: number, fromY: number, x: number, y: number }
+ *   | { type: 'ambushSpawned', playerId: string, count: number }
+ *   | { type: 'weaponJammed', playerId: string, x: number, y: number }
+ *   | { type: 'seagullStole', playerId: string, x: number, y: number, value: number }
+ *   | { type: 'matchStarted' }
+ *   | { type: 'matchOver', winnerId: string|null }
+ *   | { type: 'gulagStarted', mode: 'survival'|'duel', playerIds: string[] }
+ *   | { type: 'gulagWon', playerId: string }
+ *   | { type: 'gulagLost', playerId: string }
+ *   | { type: 'pvpStarted', playerIds: string[] }} SimEvent
  */

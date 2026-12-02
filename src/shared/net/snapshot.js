@@ -12,6 +12,8 @@
 // differ because an arena freezes while its player picks a card or shops, and the snapshots sent
 // meanwhile still carry news (a purchase, the next card choice).
 
+import { ARENA_IDS } from '../content/arenas/index.js';
+
 const POS = 10; // tenths of a pixel
 const MS = 1000;
 const ANGLE = 100; // hundredths of a radian
@@ -44,13 +46,18 @@ const hitAge = (time, last) => Math.min(MAX_HIT_AGE_MS, Math.max(0, Math.round((
  * @param {import('../protocol.js').SimEvent[]} events - events since the last snapshot
  * @param {number} [serverTime] - seconds on the server's clock, which keeps running while this
  *   arena is frozen (defaults to the world time, for a world that never freezes)
+ * @param {string} [arenaId] - logical arena identifier (e.g. 'island:p1', 'gulag', 'pvp')
  * @returns {object} plain arrays and numbers, ready for client.send()
  */
-export function encodeSnapshot(world, events, serverTime = world.time) {
+export function encodeSnapshot(world, events, serverTime = world.time, arenaId = 'island') {
   const { time, config } = world;
   const enemyTypes = Object.keys(config.enemies);
   const effectIds = Object.keys(config.effects ?? {});
+  const mapIdx = ARENA_IDS.indexOf(world.map?.id);
   return {
+    a: arenaId,
+    mi: mapIdx >= 0 ? mapIdx : 0,
+    cd: q(Math.max(0, world.cutsceneLeft ?? 0), MS),
     s: q(serverTime, MS),
     t: q(time, MS),
     k: world.tick,
@@ -100,6 +107,9 @@ export function decodeSnapshot(data, config) {
   const effectIds = Object.keys(config.effects ?? {});
   const [phase, round, elapsed] = data.m;
   return {
+    arenaId: data.a ?? 'island',
+    mapId: ARENA_IDS[data.mi] ?? ARENA_IDS[0],
+    cutsceneLeft: (data.cd ?? 0) / MS,
     time: data.s / MS,
     worldTime: time,
     tick: data.k,

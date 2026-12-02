@@ -23,7 +23,9 @@ import { EffectsSystem } from '../systems/EffectsSystem.js';
 import { installEvidenceHotkey } from '../systems/evidence.js';
 import { DEPTH } from '../systems/depth.js';
 import { Hud } from '../ui/Hud.js';
+import { CurseOverlay } from '../ui/CurseOverlay.js';
 import { CardScreen } from '../ui/CardScreen.js';
+import { EFFECT_TYPES } from '../../shared/content/effects/index.js';
 import { ShopPanel } from '../ui/ShopPanel.js';
 import { PauseMenu } from '../ui/PauseMenu.js';
 import { Minimap } from '../ui/Minimap.js';
@@ -93,7 +95,9 @@ export class GameScene extends Phaser.Scene {
     const world = this.transport.world;
     const localId = this.transport.localPlayerId;
 
-    this.mapView = new MapView(this, world.map, TILESET_KEY);
+    this.currentMapId = world.map.id ?? 'beach-clearing';
+    this.currentArenaId = this.online ? this.transport.arenaId : 'solo';
+    this.createMapView(world.map);
     /** @type {Map<string, PlayerView>} */
     this.playerViews = new Map();
     this.enemyViews = new EnemyViews(this);
@@ -113,8 +117,9 @@ export class GameScene extends Phaser.Scene {
     });
     const room = this.online ? this.transport.room : null;
     this.hud = new Hud(this, config, localId, { room });
+    this.curseOverlay = new CurseOverlay(this, config);
     this.bossIntro = new BossIntroCutscene(this, config.finalBoss.introCutscene);
-    this.lighting = GFX.light ? new Lighting(this, config.display, world.map) : null;
+    this.lighting = GFX.light ? new Lighting(this, config.display, world.map, this.lightingPresetFor(this.currentMapId)) : null;
     this.juice = GFX.juice ? new Juice(this, world.map, localId) : null;
     /** Frames left with the picture frozen (the simulation keeps running). */
     this.hitStop = 0;
@@ -122,11 +127,19 @@ export class GameScene extends Phaser.Scene {
     this.camFocus = null;
     this.frame = 0;
     this.minimap = new Minimap(this, world.map, config.display);
-    this.cardScreen = new CardScreen(this, config);
     this.shopPanel = new ShopPanel(this, config);
     this.pauseMenu = this.online
       ? new PauseMenu(this, config.display, { online: true, onQuit: () => this.backToMenu() })
       : new PauseMenu(this, config.display);
+    // Register ESC before CardScreen so backing out of curse targeting doesn't also open the pause menu.
+    this.input.keyboard.on('keydown-ESC', (event) => {
+      if (event.repeat) return;
+      if (this.pauseMenu.isOpen) this.pauseMenu.close();
+      else if (this.cardScreen?.isTargeting) this.cardScreen.backToCards();
+      else if (this.shopPanel.isOpen) this.shopPanel.choose('close');
+      else this.pauseMenu.open();
+    });
+    this.cardScreen = new CardScreen(this, config);
     this.targetMark = this.add.image(0, 0, 'targetMark').setDepth(DEPTH.FX).setVisible(false);
 
     this.fpsText = addPixelText(this, config.display.width - 4, 38, '')
@@ -163,12 +176,6 @@ export class GameScene extends Phaser.Scene {
       room.onLeave(this.onRoomLeave);
       this.events.once('shutdown', () => room.onLeave.remove(this.onRoomLeave));
     }
-    this.input.keyboard.on('keydown-ESC', (event) => {
-      if (event.repeat) return;
-      if (this.pauseMenu.isOpen) this.pauseMenu.close();
-      else if (this.shopPanel.isOpen) this.shopPanel.choose('close');
-      else this.pauseMenu.open();
-    });
     music.rewind();
     if (CAPTURE) {
       this.game.loop.sleep(); // the capture harness steps the frames itself
@@ -180,15 +187,21 @@ export class GameScene extends Phaser.Scene {
 
   /** True once the local player is out, or the run (solo) or the match (online) is decided. */
   runIsOver() {
-    if (this.online && this.ownRunOver()) return true;
+    if (this.online) return this.ownRunOver() || this.transport.room.state.phase === 'over';
     const local = this.transport.getLocalPlayer();
-    if (!local) return false; // online, before the first snapshot (or while watching someone)
-    if (!local.alive || this.transport.world.match.phase === 'won') return true;
-    return this.online && this.transport.room.state.phase === 'over';
+    if (!local) return false;
+    return !local.alive || this.transport.world.match.phase === 'won';
   }
 
   /** Moves every sprite to where the simulation says it is. */
   syncViews(world, local, alpha, dt) {
+    const activeIds = new Set(world.players.map((p) => p.id));
+    for (const [id, view] of this.playerViews) {
+      if (!activeIds.has(id)) {
+        view.destroy();
+        this.playerViews.delete(id);
+      }
+    }
     for (const p of world.players) {
       let view = this.playerViews.get(p.id);
       if (!view) {
@@ -207,7 +220,7 @@ export class GameScene extends Phaser.Scene {
     this.vendorView?.update({ open, near, time: this.time.now / 1000 });
     this.abilityViews.sync(world, alpha, this.transport.renderTime);
     const hidden = world.enemies.filter((e) => e.boss);
-    if (local.alive) hidden.push(local);
+    for (const p of world.players) if (p.alive) hidden.push(p);
     this.mapView.props?.update(hidden, dt);
   }
 
@@ -221,6 +234,27 @@ export class GameScene extends Phaser.Scene {
       if (e.type === 'shot') this.playerViews.get(e.playerId)?.onShot();
       // The simulation holds the island while this plays (world.cutsceneLeft), whatever the look.
       if (e.type === 'bossSpawned' && e.enemyType === 'crabEmperor') this.bossIntro.play();
+      if (e.type === 'curseReceived' && (e.playerId === this.hud.viewedPlayerId || e.playerId === this.transport.localPlayerId)) {
+        const room = this.online ? this.transport.room : null;
+        const senderName = String(room?.state?.players?.get(e.senderId)?.name ?? e.senderId ?? 'SOMEONE');
+        const curseName = String(EFFECT_TYPES[e.curseId]?.name ?? e.curseId ?? 'CURSE');
+        this.curseOverlay.showCurseToast(`${senderName.toUpperCase()} CURSED YOU: ${curseName.toUpperCase()}!`);
+      } else if (e.type === 'curseKillCredited') {
+        const killer = String(e.killerName ?? e.killerId ?? 'SOMEONE');
+        const victim = String(e.victimName ?? e.victimId ?? 'SOMEONE');
+        this.curseOverlay.addKillfeed(`${killer.toUpperCase()}'S CURSE TOOK DOWN ${victim.toUpperCase()}! (+1 CARD)`);
+      } else if (e.type === 'gulagStarted') {
+        const names = (e.playerNames?.length ? e.playerNames : e.playerIds ?? []).join(' VS ');
+        if (names) this.curseOverlay.addKillfeed(`GULAG ${e.mode === 'duel' ? 'DUEL' : 'TRIAL'}: ${names.toUpperCase()}`);
+      } else if (e.type === 'gulagWon') {
+        const name = String(e.playerName ?? e.playerId ?? 'CASTAWAY');
+        this.curseOverlay.addKillfeed(`${name.toUpperCase()} SURVIVED THE GULAG!`);
+      } else if (e.type === 'gulagLost') {
+        const name = String(e.playerName ?? e.playerId ?? 'CASTAWAY');
+        this.curseOverlay.addKillfeed(`${name.toUpperCase()} FELL IN THE GULAG`);
+      } else if (e.type === 'pvpStarted') {
+        this.curseOverlay.addKillfeed('FINAL PVP HAS BEGUN!');
+      }
       if (!GFX.boss) continue;
       if (e.type === 'bossSpawned' && e.enemyType === 'crabEmperor') {
         this.camFocus = { id: e.id, until: world.time + 1.8 };
@@ -270,8 +304,19 @@ export class GameScene extends Phaser.Scene {
     const room = this.online ? this.transport.room : null;
     if (this.online) {
       this.updateSpectating(dt);
+      if (world.map.id && world.map.id !== this.currentMapId) {
+        this.currentMapId = world.map.id;
+        this.rebuildMap(world.map);
+      }
+      const nextArena = this.transport.arenaId;
       const island = this.transport.viewedPlayerId;
-      if (this.shownIsland !== null && island !== this.shownIsland) this.clearIslandViews();
+      if (
+        (nextArena !== null && this.currentArenaId !== null && nextArena !== this.currentArenaId) ||
+        (this.shownIsland !== null && island !== this.shownIsland)
+      ) {
+        this.clearIslandViews();
+      }
+      this.currentArenaId = nextArena;
       this.shownIsland = island;
       // Shakes, hearts and footprints follow the player on screen.
       this.effects.localPlayerId = island;
@@ -287,10 +332,16 @@ export class GameScene extends Phaser.Scene {
     if (!world.paused && !frozen) this.juice?.update(dt, local);
     this.lighting?.update(dt);
     this.hud.update(world, local, { spectating });
+    this.curseOverlay.update(local, dt);
     this.minimap.update(world, local, shopIsOpen(world), this.time.now / 1000);
     // No cards or shop once you are out or the match is decided (online the last snapshot can still hold one).
     const choosing = local.alive && !spectating && room?.state.phase !== 'over';
-    this.cardScreen.update(choosing ? local : NO_CARD_CHOICE);
+    const rivals = room?.state?.players
+      ? [...room.state.players.entries()]
+        .filter(([id, p]) => id !== this.transport.localPlayerId && p.alive && !p.inGulag && !p.bossBeaten)
+        .map(([id, p]) => ({ id, name: p.name, level: p.level, alive: p.alive }))
+      : [];
+    this.cardScreen.update(choosing ? local : NO_CARD_CHOICE, rivals);
     this.shopPanel.update(world, choosing ? local : { ...local, shopOpen: false });
     music.play(musicFor(world.match, { paused: this.pauseMenu.isOpen, shopping: choosing && local.shopOpen }));
 
@@ -326,12 +377,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Online: true once our own run is over (out, or the final boss beaten), from the
-   * room summary, which still knows while the snapshots show someone else's island.
+   * Online: true once our own run is over (eliminated after Gulag, beaten boss while waiting
+   * in waves, or died in Final PvP). While fighting in Gulag or PvP, returns false.
    */
   ownRunOver() {
-    const me = this.transport.room.state?.players?.get(this.transport.localPlayerId);
-    return Boolean(me && (!me.alive || me.bossBeaten));
+    const state = this.transport.room.state;
+    const me = state?.players?.get(this.transport.localPlayerId);
+    if (!me) return false;
+    if (state.phase === 'pvpCountdown' || state.phase === 'pvp' || state.phase === 'over') {
+      return !me.alive;
+    }
+    return (!me.alive && !me.inGulag) || me.bossBeaten;
   }
 
   /**
@@ -353,7 +409,69 @@ export class GameScene extends Phaser.Scene {
     this.spectateRetry = 1;
   }
 
-  /** The snapshots switched to another island: drop the sprites of the old one. */
+  lightingPresetFor(mapId) {
+    return mapId === 'gulag-pit' ? 'gulag' : mapId === 'pvp-beach' ? 'pvp' : 'beach';
+  }
+
+  createMapView(map) {
+    const before = new Set(this.children.list);
+    this.mapView = new MapView(this, map, TILESET_KEY);
+    this.mapViewObjects = this.children.list.filter((obj) => !before.has(obj));
+  }
+
+  destroyMapView() {
+    this.time.removeAllEvents();
+    if (this.mapViewObjects) {
+      for (const obj of this.mapViewObjects) {
+        this.tweens.killTweensOf(obj);
+        if (obj.scene) obj.destroy();
+      }
+      this.mapViewObjects = [];
+    }
+    this.mapView?.layer?.destroy();
+    this.mapView?.tilemap?.destroy();
+    this.mapView = null;
+    for (const key of ['terrain0', 'terrain1', 'terrain2']) {
+      if (this.textures.exists(key)) this.textures.remove(key);
+    }
+  }
+
+  /** Rebuilds terrain, props, vendor, minimap, camera bounds, and lighting when the map changes. */
+  rebuildMap(map) {
+    this.destroyMapView();
+    this.createMapView(map);
+
+    if (this.vendorView) {
+      for (const obj of [
+        this.vendorView.rug, this.vendorView.shadow, this.vendorView.body, this.vendorView.mark, this.vendorView.prompt,
+      ]) {
+        if (obj?.scene) obj.destroy();
+      }
+      this.vendorView = null;
+    }
+    this.vendorView = map.vendor ? new VendorView(this, map.vendor) : null;
+
+    if (this.minimap) {
+      for (const obj of [this.minimap.frame, this.minimap.image, this.minimap.dots]) {
+        if (obj?.scene) obj.destroy();
+      }
+      this.minimap = null;
+    }
+    if (this.textures.exists('minimap')) this.textures.remove('minimap');
+    this.minimap = new Minimap(this, map, this.config.display);
+
+    this.cameraSystem.cam.setBounds(0, 0, map.width * map.tileSize, map.height * map.tileSize);
+    this.cameraSystem.started = false;
+    this.lighting?.setPreset(this.lightingPresetFor(map.id), map);
+    if (this.juice) {
+      this.juice.decals.clear();
+      this.juice.decals.resize(map.width * map.tileSize, map.height * map.tileSize);
+      this.juice.lastFoot = null;
+    }
+    this.clearIslandViews();
+  }
+
+  /** The snapshots switched to another arena or watched player: drop the sprites of the old one. */
   clearIslandViews() {
     for (const view of this.playerViews.values()) view.destroy();
     this.playerViews.clear();
@@ -362,6 +480,12 @@ export class GameScene extends Phaser.Scene {
     this.gemViews.sync([], 1, 0);
     this.pickupViews.sync([], 1, 0);
     this.buffPickupViews.sync([], 1, 0);
+    this.abilityViews.sync({ players: [], fires: [], bombs: [], hazards: [] }, 1, 0);
+    this.targetMark.setVisible(false);
+    if (this.juice) {
+      this.juice.decals.clear();
+      this.juice.lastFoot = null;
+    }
     this.camFocus = null;
   }
 

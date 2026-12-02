@@ -21,6 +21,15 @@ const EFFECT_LABELS = {
   lifesteal: 'VAMP',
   thorns: 'THORNS',
   homing: 'HOMING',
+  slow: 'SLOW',
+  invertControls: 'INVERT',
+  fogOfWar: 'FOG',
+  drunkAim: 'DRUNK',
+  inputDelay: 'HEXED',
+  weaponJam: 'JAM',
+  seagullSteal: 'GULL',
+  randomTeleport: 'BLINK',
+  extraEnemies: 'AMBUSH',
 };
 /** Online: where the list of other players starts (under the timer, kills and coins). */
 const RIVALS_TOP = 40;
@@ -92,6 +101,18 @@ export class Hud {
         this.showBanner('TIME IS UP', 'YOU SURVIVED THE WAVES', P.shotRim);
       } else if (e.type === 'playerHit' && e.playerId === this.viewedPlayerId) {
         this.heartShakeUntil = this.scene.time.now + 250;
+      } else if (e.type === 'gulagStarted') {
+        const ids = e.playerIds ?? [];
+        if (ids.includes(this.localPlayerId) || ids.includes(this.viewedPlayerId)) {
+          const duel = e.mode === 'duel';
+          this.showBanner(duel ? 'GULAG DUEL!' : 'THE GULAG', duel ? 'WIN TO RETURN TO YOUR ISLAND' : 'SURVIVE TO RETURN', P.shotRim);
+        }
+      } else if (e.type === 'gulagWon' && e.playerId === this.localPlayerId) {
+        this.showBanner('GULAG WON!', 'BACK TO YOUR ISLAND', '#5dff8a');
+      } else if (e.type === 'gulagLost' && e.playerId === this.localPlayerId) {
+        this.showBanner('GULAG LOST', 'YOU ARE OUT', P.enemyShot);
+      } else if (e.type === 'pvpStarted') {
+        this.showBanner('FINAL PVP!', 'LAST CASTAWAY STANDING', P.shotRim);
       }
     }
   }
@@ -160,13 +181,29 @@ export class Hud {
 
     // Round, timer, kills
     const m = world.match;
-    const waves = m.phase === 'waves';
-    this.roundText.setText(waves ? `ROUND ${m.round}/${this.config.rounds.count}` : m.phase === 'wavesOver' ? 'TIME IS UP' : 'FINAL BOSS');
-    this.timerText.setVisible(waves);
-    const left = Math.max(0, this.config.match.durationSeconds - m.elapsed);
-    const mm = String(Math.floor(left / 60)).padStart(2, '0');
-    const ss = String(Math.floor(left % 60)).padStart(2, '0');
-    this.timerText.setText(`${mm}:${ss}`).setTint(left <= 30 ? hexToInt(P.enemyShot) : 0xffffff);
+    const roomPhase = this.room?.state?.phase;
+    const isPvp = roomPhase === 'pvpCountdown' || roomPhase === 'pvp' || world.arenaId === 'pvp' || world.map?.id === 'pvp-beach';
+    const isGulag = world.arenaId === 'gulag' || world.map?.id === 'gulag-pit';
+
+    if (isPvp) {
+      const countdown = world.cutsceneLeft > 0 ? Math.ceil(world.cutsceneLeft) : 0;
+      this.roundText.setText(countdown > 0 ? `STARTS IN ${countdown}` : 'FINAL PVP');
+      const aliveCount = world.players.filter((p) => p.alive).length;
+      this.timerText.setVisible(true).setText(`${aliveCount} ALIVE`).setTint(0xffffff);
+    } else if (isGulag) {
+      const countdown = world.cutsceneLeft > 0 ? Math.ceil(world.cutsceneLeft) : 0;
+      const duel = world.players.length > 1;
+      this.roundText.setText(countdown > 0 ? `GULAG ${countdown}` : duel ? 'GULAG DUEL' : 'GULAG');
+      this.timerText.setVisible(false);
+    } else {
+      const waves = m.phase === 'waves';
+      this.roundText.setText(waves ? `ROUND ${m.round}/${this.config.rounds.count}` : m.phase === 'wavesOver' ? 'TIME IS UP' : 'FINAL BOSS');
+      this.timerText.setVisible(waves);
+      const left = Math.max(0, this.config.match.durationSeconds - m.elapsed);
+      const mm = String(Math.floor(left / 60)).padStart(2, '0');
+      const ss = String(Math.floor(left % 60)).padStart(2, '0');
+      this.timerText.setText(`${mm}:${ss}`).setTint(left <= 30 ? hexToInt(P.enemyShot) : 0xffffff);
+    }
     this.killsText.setText(`KILLS ${player.kills}`);
     this.coinText.setText(String(player.coins));
 
@@ -295,31 +332,67 @@ export class Hud {
     });
   }
 
-  /** Online: one line per other player: name, their own round and level, or OUT / LEFT / DONE. */
+  /** Online: one line per other player: name, round/level, GULAG, DONE, OUT, or LEFT. */
   updateRivals() {
     const others = [...this.room.state.players.entries()].filter(([id]) => id !== this.localPlayerId);
     while (this.rivalTexts.length < others.length) {
       const y = RIVALS_TOP + this.rivalTexts.length * 8;
       this.rivalTexts.push(addPixelText(this.scene, this.w - MARGIN, y, '').setOrigin(1, 0).setScrollFactor(0).setDepth(DEPTH.HUD));
     }
+    const isPvp = this.room.state.phase === 'pvpCountdown' || this.room.state.phase === 'pvp';
     this.rivalTexts.forEach((text, i) => {
       const entry = others[i];
       if (!entry) return text.setVisible(false);
       const [, p] = entry;
-      const status = !p.connected ? 'LEFT' : !p.alive ? 'OUT' : p.bossBeaten ? `LV ${p.level} DONE` : `R${p.round} LV ${p.level}`;
-      text.setVisible(true).setText(`${toPixelText(p.name)} ${status}`).setAlpha(p.alive ? 1 : 0.5)
-        .setTint(p.alive ? 0xffffff : hexToInt(P.rock));
+      let status;
+      let tint = 0xffffff;
+      let alpha = 1;
+      if (!p.connected) {
+        status = 'LEFT';
+        tint = hexToInt(P.rock);
+        alpha = 0.5;
+      } else if (p.inGulag) {
+        status = 'GULAG';
+        tint = 0xff9f43;
+      } else if (!p.alive) {
+        status = 'OUT';
+        tint = hexToInt(P.rock);
+        alpha = 0.5;
+      } else if (!isPvp && p.bossBeaten) {
+        status = `LV ${p.level} DONE`;
+      } else if (isPvp) {
+        status = `LV ${p.level} HP ${p.health}`;
+      } else {
+        status = `R${p.round} LV ${p.level}`;
+      }
+      text.setVisible(true).setText(`${toPixelText(p.name)} ${status}`).setAlpha(alpha).setTint(tint);
     });
   }
 
   /**
    * Online end screens: out, or boss beaten, while the others play on (every island has
-   * its own clock); then the winner for everyone once every run is over.
+   * its own clock); clears temporary states on Gulag/PvP transitions, then shows winner.
    */
   updateOnlineEnd(world, player, spectating) {
     const state = this.room.state;
+    const me = state.players.get(this.localPlayerId);
+    const inPvp = state.phase === 'pvpCountdown' || state.phase === 'pvp';
+
+    if (inPvp && this.endKind === 'won') {
+      this.clearEnd();
+      this.endKind = null;
+      this.wonAt = null;
+    }
+    if (this.endKind === 'dead' && (player.alive || me?.inGulag)) {
+      this.clearEnd();
+      this.endKind = null;
+    }
+    if (!spectating && this.endKind === 'watching') {
+      this.endKind = null;
+    }
+
     if (spectating && state.phase !== 'over') {
-      // Watching someone: their island, no end screen over it.
+      // Watching someone: their arena, no end screen over it.
       if (this.endKind === 'dead' || this.endKind === 'won') this.clearEnd();
       this.endKind = 'watching';
       return;
@@ -330,16 +403,15 @@ export class Hud {
       const heading = mine ? 'YOU WIN!' : winner ? `${toPixelText(winner.name)} WINS` : 'NOBODY WINS';
       this.clearEnd();
       // Watching someone when it ended: show our own run's numbers, from the summary.
-      const me = state.players.get(this.localPlayerId);
       const ownWorld = spectating && me ? { match: { phase: me.bossBeaten ? 'won' : 'waves', round: me.round } } : world;
       const ownPlayer = spectating && me ? { level: me.level, kills: me.kills } : player;
       this.showEnd(ownWorld, ownPlayer, heading, mine ? '#5dff8a' : P.shotRim, 'PRESS R FOR THE MENU');
       this.endKind = 'over';
-    } else if (!player.alive && !this.endKind) {
+    } else if (!player.alive && !me?.inGulag && !this.endKind) {
       const others = watchablePlayers(state.players, this.localPlayerId).length > 0;
       this.showEnd(world, player, 'WASHED OUT', P.enemyShot, others ? 'SOON YOU WATCH THE OTHERS - R FOR THE MENU' : 'THE OTHERS PLAY ON - PRESS R FOR THE MENU');
       this.endKind = 'dead';
-    } else if (world.match.phase === 'won' && !this.endKind && this.victoryIsDue()) {
+    } else if (!inPvp && world.match.phase === 'won' && !this.endKind && this.victoryIsDue()) {
       this.showEnd(world, player, 'YOU SURVIVED!', '#5dff8a', 'WAITING FOR THE OTHERS - PRESS R FOR THE MENU');
       this.endKind = 'won';
     }
@@ -357,9 +429,11 @@ export class Hud {
     this.watchBar.setVisible(show);
     if (!show) return;
     const players = this.room.state.players;
+    const me = players.get(this.localPlayerId);
     const name = toPixelText(players.get(this.viewedPlayerId)?.name ?? '?');
     const list = watchablePlayers(players, this.localPlayerId).map((p) => ({ ...p, name: toPixelText(p.name) }));
-    this.watchBar.setText(watchLabel(list, this.viewedPlayerId, name));
+    const label = me?.inGulag ? `GULAG QUEUE - WATCHING ${name}` : watchLabel(list, this.viewedPlayerId, name);
+    this.watchBar.setText(label);
     this.watchPlate.setSize(this.watchBar.width + 8, 11);
   }
 
@@ -375,8 +449,15 @@ export class Hud {
     const fixed = (obj) => obj.setScrollFactor(0).setDepth(DEPTH.HUD + 10);
     const dim = fixed(s.add.rectangle(0, 0, this.w, this.h, 0x0d0a08, 0.65).setOrigin(0));
     const title = fixed(addPixelText(s, this.w / 2, 90, heading).setOrigin(0.5).setScale(3)).setTint(hexToInt(color));
+    const phaseLabel = world.arenaId === 'pvp'
+      ? 'FINAL PVP'
+      : world.arenaId === 'gulag'
+        ? 'GULAG'
+        : world.match.phase === 'waves'
+          ? `ROUND ${world.match.round}`
+          : 'FINAL BOSS';
     const stats = fixed(
-      addPixelText(s, this.w / 2, 120, `${world.match.phase === 'waves' ? `ROUND ${world.match.round}` : 'FINAL BOSS'}   LEVEL ${player.level}   KILLS ${player.kills}`).setOrigin(0.5),
+      addPixelText(s, this.w / 2, 120, `${phaseLabel}   LEVEL ${player.level}   KILLS ${player.kills}`).setOrigin(0.5),
     );
     const retry = fixed(addPixelText(s, this.w / 2, 140, hint).setOrigin(0.5));
     s.tweens.add({ targets: retry, alpha: 0.3, yoyo: true, repeat: -1, duration: 500 });

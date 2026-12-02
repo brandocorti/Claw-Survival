@@ -6,26 +6,35 @@ import { EPSILON } from '../math.js';
 import { damageEnemy, damagePlayer } from './damage.js';
 
 /**
- * The nearest active enemy within autoAim.range that a shot could reach
- * (no wall or rock in between). Checks line of sight for the closest few only.
+ * The nearest active enemy (or living rival player when world.pvp is enabled) within
+ * autoAim.range that a shot could reach (no wall or rock in between).
+ * Checks line of sight for the closest few only.
  * @param {object} world
  * @param {import('../entities/player.js').Player} player
- * @returns {import('../entities/enemy.js').Enemy | null}
+ * @returns {import('../entities/enemy.js').Enemy | import('../entities/player.js').Player | null}
  */
 export function findTarget(world, player) {
   const { range, lineOfSightChecks } = world.config.autoAim;
-  const range2 = range * range;
+  const effectiveRange = range * (player.stats?.autoAimRangeScale ?? 1);
+  const range2 = effectiveRange * effectiveRange;
   const candidates = [];
   for (const e of world.enemies) {
     if (!isActive(e)) continue;
     const d2 = (e.x - player.x) ** 2 + (e.y - player.y) ** 2;
-    if (d2 <= range2) candidates.push({ e, d2 });
+    if (d2 <= range2) candidates.push({ target: e, d2 });
+  }
+  if (world.pvp) {
+    for (const p of world.players) {
+      if (p.id === player.id || !p.alive) continue;
+      const d2 = (p.x - player.x) ** 2 + (p.y - player.y) ** 2;
+      if (d2 <= range2) candidates.push({ target: p, d2 });
+    }
   }
   candidates.sort((a, b) => a.d2 - b.d2);
   const checks = Math.min(candidates.length, lineOfSightChecks);
   for (let i = 0; i < checks; i++) {
-    const { e } = candidates[i];
-    if (!lineBlocked(world.map, player.x, player.y, e.x, e.y)) return e;
+    const { target } = candidates[i];
+    if (!lineBlocked(world.map, player.x, player.y, target.x, target.y)) return target;
   }
   return null;
 }
@@ -65,9 +74,16 @@ export function updatePlayerWeapon(world, player, dt) {
     homingRange: player.stats.homingRange,
     homingTurnRate: player.stats.homingTurnRate,
   };
+  const spread = weapon.spread + (player.stats?.spreadBonus ?? 0);
+  const jamChance = player.stats?.jamChance ?? 0;
   const dirs = player.stats.fireDirections ?? 1;
   while (player.fireCooldown <= EPSILON) {
-    const center = player.aim + world.rng.range(-weapon.spread, weapon.spread);
+    if (jamChance > 0 && world.rng.next() < jamChance) {
+      world.events.push({ type: 'weaponJammed', playerId: player.id, x: player.x, y: player.y });
+      player.fireCooldown += 1 / fireRate;
+      continue;
+    }
+    const center = player.aim + world.rng.range(-spread, spread);
     for (let d = 0; d < dirs; d++) {
       const dirCenter = center + (d * Math.PI * 2) / dirs;
       for (let i = 0; i < shots; i++) {
@@ -114,6 +130,16 @@ export function updateBullets(world, dt) {
           nearest = e;
         }
       });
+      if (world.pvp) {
+        for (const other of world.players) {
+          if (other.id === b.ownerId || !other.alive || b.hitIds.includes(other.id)) continue;
+          const d2 = (other.x - b.x) ** 2 + (other.y - b.y) ** 2;
+          if (d2 <= minD2) {
+            minD2 = d2;
+            nearest = other;
+          }
+        }
+      }
       if (nearest) {
         const speed = Math.hypot(b.vx, b.vy);
         if (speed > EPSILON) {
@@ -137,7 +163,12 @@ export function updateBullets(world, dt) {
       world.events.push({ type: 'bulletHit', x: b.x, y: b.y, team: b.team });
       continue;
     }
-    if (b.team === 'player' ? hitEnemy(world, b) : hitPlayer(world, b)) continue;
+    if (b.team === 'player') {
+      if (hitEnemy(world, b)) continue;
+      if (world.pvp && hitRivalPlayer(world, b)) continue;
+    } else if (hitPlayer(world, b)) {
+      continue;
+    }
     if (b.life <= 0) {
       world.events.push({ type: 'bulletExpired', x: b.x, y: b.y, team: b.team });
       continue;
@@ -160,6 +191,21 @@ function hitEnemy(world, b) {
   b.hitIds.push(hit.id);
   if (b.pierce <= 0) return true;
   b.pierce--;
+  return false;
+}
+
+/** @returns {boolean} true if the bullet hit a rival player in PvP and has no piercing left */
+function hitRivalPlayer(world, b) {
+  const hurtRadius = world.config.player.hurtRadius;
+  for (const p of world.players) {
+    if (!p.alive || p.id === b.ownerId || b.hitIds.includes(p.id)) continue;
+    const r = hurtRadius + b.radius;
+    if ((p.x - b.x) ** 2 + (p.y - b.y) ** 2 > r * r) continue;
+    if (!damagePlayer(world, p, b.damage, { kind: 'pvp', attackerId: b.ownerId })) continue;
+    b.hitIds.push(p.id);
+    if (b.pierce <= 0) return true;
+    b.pierce--;
+  }
   return false;
 }
 

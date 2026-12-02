@@ -46,6 +46,20 @@ export const CONFIG = {
     durationSeconds: 300,
   },
 
+  gulag: {
+    countdownSeconds: 3,
+    soloSurvivalSeconds: 30,
+    returnHealthFraction: 0.5,
+    returnGraceSeconds: 2,
+    spawnInterval: 2.8,
+    enemyTypes: ['crab', 'skeleton'],
+  },
+
+  pvp: {
+    countdownSeconds: 3,
+    healBefore: 2,
+  },
+
   rounds: {
     /** The match is split into this many equal rounds (300 s / 5 = 1 min each). */
     count: 5,
@@ -333,6 +347,13 @@ export const CONFIG = {
     pool: ['doubleXp', 'totalShield', 'multiDirFire', 'lifesteal', 'thorns', 'homing'],
   },
 
+  /** Curses offered on level-up in online matches (shared/content/effects/curses/). */
+  curses: {
+    cardsPerOffer: 1,
+    compensationGraceSeconds: 5,
+    compensation: { bonusXp: 15, freeCardPicks: 1 },
+  },
+
   /**
    * Timed status effects (buffs and debuffs).
    * Code lives in shared/content/effects/index.js.
@@ -342,8 +363,17 @@ export const CONFIG = {
     totalShield: { duration: 4 },
     multiDirFire: { duration: 10, directions: 4 },
     lifesteal: { duration: 10, hitsPerHeal: 8, killsPerHeal: 2, maxHeals: 4 },
-    thorns: { duration: 6, bossDamage: 18, rangedDamage: 15 },
+    thorns: { duration: 6, bossDamage: 18, rangedDamage: 15, pvpDamage: 1 },
     homing: { duration: 10, range: 110, turnRate: 5.5 },
+    slow: { duration: 7, moveScale: 0.65, fireRateScale: 0.72 },
+    invertControls: { duration: 4.5 },
+    fogOfWar: { duration: 8, visionRadius: 68, aimRangeScale: 0.75 },
+    drunkAim: { duration: 7, spreadBonus: 0.35 },
+    inputDelay: { duration: 5, delayTicks: 10 },
+    randomTeleport: { minDistance: 60, maxDistance: 160, graceSeconds: 0.35 },
+    extraEnemies: { count: 4, types: ['crab', 'skeleton'] },
+    weaponJam: { duration: 6, jamChance: 0.35 },
+    seagullSteal: { duration: 9, stealInterval: 2.5, xpSteal: 1 },
   },
 
   volcano: { startRound: 2, initialDelay: 20, interval: 38, rockCount: 5, warningSeconds: 1.2, radius: 22, playerDamage: 1, enemyDamage: 6, minDistance: 24, maxDistance: 150 },

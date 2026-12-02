@@ -570,3 +570,10 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
   filled in a motivation for the control change and a claim about playtesting that nobody had
   stated, and described a safety hook it had not checked. It reported this itself a few days
   later. Lesson: AI-written process documentation must be checked by the person it speaks for.
+
+### [Gameplay & Verification] Milestones 7 & 8: Gulag comeback & Final PvP — 2026-12-02
+- **Goal:** implement and independently verify Milestones 7 (Gulag comeback system) and 8 (Final PvP arena and PvP combat symmetry) across shared simulation, Colyseus server, client rendering/HUD, and automated tests.
+- **Result:**
+  - Implemented `src/shared/sim/systems/gulag.js`, `GULAG_ARENA`, `PVP_ARENA`, multi-spawn `parseArena`, `world.pvp` combat symmetry across `combat.js`/`abilities.js`/`damage.js`/`bombCannon.js`/`orbitShield.js`/`thorns.js`/`lifesteal.js`, `match.js` Gulag and Final PvP phase transitions, integer-packed `arenaId`/`mapId`/`cutsceneLeft` snapshots, and `MatchRoom` + client HUD/scene/lighting integration.
+  - Added `tests/unit/sim/gulag.test.js` (6 tests) and `tests/unit/sim/pvp.test.js` (9 tests), updated `tests/unit/helpers/fixtures.js`, `tests/unit/sim/match.test.js`, `tests/unit/net/spectate.test.js`, `tests/unit/net/snapshot.test.js`, and `tests/integration/server/matchRoom.test.js`.
+  - Verified with `npm run smoke`: 38/38 test files passed (347/347 tests) and `vite build` succeeded in 3.54s.

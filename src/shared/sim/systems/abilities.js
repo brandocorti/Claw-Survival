@@ -1,7 +1,7 @@
 // Abilities: turns the cards a player owns into numbers (player.stats) and runs
 // the abilities that act every tick (orbiting coconuts, fire trail).
 import { isActive, MAX_ENEMY_RADIUS } from '../entities/enemy.js';
-import { damageEnemy, queueExplosion } from './damage.js';
+import { damageEnemy, damagePlayer, queueExplosion } from './damage.js';
 
 /**
  * Recomputes player.stats and maxHealth from the base config plus every owned ability.
@@ -25,6 +25,12 @@ export function refreshStats(world, player) {
     fireDirections: 1,
     homingRange: 0,
     homingTurnRate: 0,
+    invertControls: false,
+    fogRadius: 0,
+    autoAimRangeScale: 1,
+    spreadBonus: 0,
+    inputDelayTicks: 0,
+    jamChance: 0,
   };
   // What "+20%" is a percentage of.
   const base = { ...stats };
@@ -78,7 +84,12 @@ function updateBombs(world, dt) {
         world,
         b.targetX,
         b.targetY,
-        { radius: b.radius, playerDamage: 0, enemyDamage: b.damage },
+        {
+          radius: b.radius,
+          playerDamage: world.pvp ? b.damage : 0,
+          enemyDamage: b.damage,
+          ignorePlayerId: b.ownerId,
+        },
         b.ownerId
       );
     } else {
@@ -101,7 +112,8 @@ function updateFires(world, dt) {
 }
 
 /**
- * Damages active enemies touching a circle, at most once per `hitCooldown` for each key.
+ * Damages active enemies (and living rival players in PvP) touching a circle,
+ * at most once per `hitCooldown` for each key.
  * @param {object} world
  * @param {{ x: number, y: number }} at
  * @param {{ radius: number, damage: number, hitCooldown: number }} hit
@@ -118,4 +130,18 @@ export function hitEnemiesAround(world, at, hit, ownerId, key, filter = () => tr
     e.hitCooldowns[key] = world.time + hit.hitCooldown;
     damageEnemy(world, e, hit.damage, ownerId);
   });
+
+  if (world.pvp) {
+    const cooldowns = (world.pvpHitCooldowns ??= new Map());
+    const playerRadius = world.config.player.radius;
+    for (const p of world.players) {
+      if (p.id === ownerId || !p.alive) continue;
+      const cdKey = `${key}:${p.id}`;
+      if ((cooldowns.get(cdKey) ?? 0) > world.time) continue;
+      const r = playerRadius + hit.radius;
+      if ((p.x - at.x) ** 2 + (p.y - at.y) ** 2 > r * r) continue;
+      cooldowns.set(cdKey, world.time + hit.hitCooldown);
+      damagePlayer(world, p, hit.damage, { kind: 'pvp', attackerId: ownerId });
+    }
+  }
 }

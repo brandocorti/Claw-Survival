@@ -16,6 +16,8 @@ export const MSG = Object.freeze({
   spectate: 'spectate',
   /** server -> client: one arena snapshot (shared/net/snapshot.js), config.net.snapshotRate per second */
   arena: 'arena',
+  /** server -> all: { killerId, victimId, killerName, victimName, curseId } curse killfeed broadcast */
+  feed: 'feed',
 });
 
 /** What a client may ask the salesman (shared/sim/systems/shop.js). */
