@@ -131,6 +131,160 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
   rock impossible to hit, because rocks stop shots, so bosses crush rocks. The time spent stuck fell to
   0.1 to 0.3 s. The author played it and answered "ok perfect push it". Open question for milestone 8: how this duel fits with the final PvP of the original spec.
 
+### [Multiplayer] A prompt only for the online mode — 2026-11-25 — alvarofeher
+- **Goal:** build a working online mode (milestone 5), nothing else.
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5. The model wrote this prompt
+  after reading the code base.
+- **Prompt:** [`prompts/online-prompt-v1.md`](../prompts/online-prompt-v1.md). Techniques: role,
+  context taken from the real code (file names, sim API, transport interface), explicit
+  in-scope and out-of-scope lists, numbered constraints, step-by-step plan with a stop for
+  approval, a self-review checklist that requires evidence, and a one-row example
+  (few-shot) of the schema table we expect.
+- **Result:** pending; this prompt has not been run yet.
+- **Problem found (with the previous version):** section 7 of `game-prompt-v1.md` mixed the
+  online mode with perks, the Gulag, bots and the final PvP, and it said nothing about the
+  card pause: `world.paused` stops the whole world, so in a shared room one player's card
+  choice would freeze everyone.
+- **Change made and why:** this prompt covers only online play, names the card-pause trap, and
+  forbids copying the simulation to the server. Its checklist also asks the agent to report
+  any unchecked item as unchecked, because earlier the AI documented things it had not
+  verified (see "Model limitations" below).
+
+### [Multiplayer] v2: own islands, shared clock, curses and a final fight — 2026-11-25 — alvarofeher
+- **Goal:** online play in which every player survives their own rounds, all on one clock, can
+  send curses to the others when leveling up, and ends in a fight between the survivors.
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt (exact request to the model):** "make it so many players play their own rounds but
+  start at the same time and end up fighting each other. players can choose debuffs when
+  leveling up". Result: [`prompts/online-prompt-v2.md`](../prompts/online-prompt-v2.md).
+- **Result:** pending; this prompt has not been run yet.
+- **Problem found (with v1):** v1 only gave co-op in one shared arena. It ruled out the final
+  PvP, and players could not hurt each other anyway, because player bullets only hit enemies.
+- **Change made and why:** one world per player on the server with a match clock shared by the
+  room. Curses are offered as one of the 3 level-up cards and need a target. When the clock ends,
+  the survivors move into one PvP arena where player bullets hit players. Because the clock is
+  shared, a card choice can no longer pause a player's world, so online play uses a card timeout
+  instead. Online, the PvP replaces the final boss duel; solo keeps the boss. This answers the
+  open question in the previous entries. Bots were added so one person can test a full match,
+  and step 1 now asks the model to point out anything in the prompt it thinks is a bad idea.
+
+### [Multiplayer] v2 run: plan (step 1) and server (step 2) — 2026-11-25 — alvarofeher
+- **Goal:** run [`online-prompt-v2.md`](../prompts/online-prompt-v2.md) step by step.
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt:** the v2 prompt as written. After the plan, the author replied "go".
+- **Result, step 1 (plan, no code):** the model read the code first and proposed keeping all match rules
+  in a plain-JS `match.js`, with a thin Colyseus room around it, so every rule can be tested without a
+  network. It also pushed back on parts of the prompt, as the prompt asked:
+  - 5 of the 6 curses: the seagull needs a new entity, AI, art and sync, about as much work as the others together.
+  - PvP would last about 3 s with 3 hearts and auto-aim, so it proposed a PvP health knob.
+  - Random-walking bots die early, so the last-alive rule ends a bot match before the PvP; it proposed `?botsTough`.
+  - The fog curse is drawn by the client, so a modified client could remove it.
+  - It flagged its own knowledge of Colyseus 0.18 as a risk.
+- **Result, step 2:** the server room, the shared clock, the card timeout, last-alive and bots, with 45 new
+  tests; see the [changelog](changelog.md#2026-11-25--online-server-own-arenas-on-one-shared-clock-plus-test-bots--alvarofeher--commit-pending).
+  The model installed the `colyseus` meta-package, saw it pulls in auth, monitoring and Redis, and replaced
+  it with the three packages the server strictly needs, as the prompt's dependency rule asked.
+- **Problem found:** see the three new items in "Model limitations" below (outdated API knowledge, a
+  test that passed for the wrong reason, and a blocked destructive command). Also, the benchmark
+  first reported 0 ms with 0 enemies: its warm-up ran past the end of the match. The model fixed the
+  script instead of reporting the number.
+- **Change made and why:** none to the prompt yet. Steps 3 to 7 follow.
+
+### [Multiplayer] v2 run: step 3 (browser client) — 2026-11-25 — alvarofeher
+- **Goal:** step 3 of [`online-prompt-v2.md`](../prompts/online-prompt-v2.md): `ColyseusTransport`,
+  interpolation, lobby and room codes; two tabs each play their own island.
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt:** the author replied "go" to the step 2 report.
+- **Result:** see the [changelog](changelog.md#2026-11-25--play-online-in-the-browser-menu-lobby-room-codes-own-island-each--alvarofeher--commit-pending).
+  The model checked its work by driving two headless Chrome tabs from a throwaway script: create, join with
+  the code, start, compare both islands, pick a card, play to the end. It also looked at the screenshots.
+- **Problem found:** all three bugs of this step were found in the browser, after the unit and server tests
+  had passed:
+  - **The timers disagreed.** Found by looking at the screenshots: only the host's URL had `?fast`.
+  - **Players were disconnected after the match.** Both players were dropped about 3 s after the winner
+    was shown. See "Model limitations" below.
+  - **Cards stayed over the end screen.** A dead player's last snapshot still held an open card choice.
+  - The model also wrote an invented game title ("CASTAWAYS") and tagline into the menu, then replaced
+    them with the page title and a plain description, because the title has not been chosen.
+- **Change made and why:** none to the prompt. The run itself is the lesson: a passing test suite missed
+  three visible bugs, which supports the prompt's demand for screenshots and "not checked" honesty.
+
+### [Multiplayer] Play across the internet with a Cloudflare tunnel — 2026-11-25 — alvarofeher
+- **Goal:** let people on different computers and different networks join the same room.
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt:** three short conversational prompts, each narrowing the goal:
+  1. "for the online feature should it run on cloudflare tunnels?" (asks for an opinion, no code)
+  2. "i want to do whatever allows me to play with different people with different computers"
+  3. "wait, and to make it reachable across the internet? not within the same wifi"
+- **Result:** for prompt 1 the model read the client and server code before answering. It found
+  that the client built `wss://<host>:2567`, which a tunnel cannot serve because a tunnel only
+  answers on port 443, and that Vite 6 blocks unknown hosts. It recommended one tunnel, with Vite
+  forwarding `/colyseus` to the game server. After prompt 2 it built that and added `npm run online`.
+  It tested it by joining a room with two clients through the public `trycloudflare.com` URL.
+  See the [changelog](changelog.md).
+- **Problem found:** the first real test through the tunnel returned **403**. An older Vite server
+  from an earlier session was still listening on `[::1]:5173`, and `localhost` resolved to it. The
+  model found this with `lsof` instead of guessing. It pointed the tunnel at `127.0.0.1` and turned
+  on `strictPort`.
+- **Change made and why:** prompt 3 came in while the model was already building and testing. No
+  change was needed, because a Cloudflare tunnel is already reachable from any network. The lesson
+  is that prompt 2 described the outcome ("different people, different computers") rather than a
+  technology, which left the model free to choose. Prompt 3 checked that the choice met the real
+  need: a different network, not only a different Wi-Fi.
+
+### [Art] Milestone 4, first attempt (stopped) — 2026-11-25 — Esteban
+- **Goal:** the island art pass of the original spec.
+- **Tool/model:** Claude Code, Claude Opus 5.5, all art drawn in code.
+- **Prompt (exact):** "ok perfect push it and we can continue with phase 4", then, while the AI was
+  working: "stop, ill have a propper prompt with the art section and then ill pass it to you".
+- **Result:** a new island layout, a painted ground (rendered to an image, never seen in the game), and
+  untested code for props, lighting and particles. Set aside in a local git stash, not in the repository.
+- **Problem found:** the go-ahead gave no art direction beyond the spec, so the AI chose the style itself.
+- **Change made and why:** stopped by the author, who will write a dedicated art prompt.
+
+### [Gameplay] Salesman, money, hearts, menu and music — 2026-11-25 — Esteban
+- **Goal:** something to do between fights, a reason to collect drops, and a proper start to the game.
+- **Tool/model:** Claude Code, Claude Opus 5.5. Music: Suno and Google generative AI (see
+  `assets/audio/README.md`).
+- **Prompt (exact, with three songs attached):** "add a character that is a salesman and he can inform of
+  the status of the other players. mark it in the map somehow  you must interact with him with E to also
+  buy only one random buff roll. Add the posibility of enemies droping money randomly to trade later. Make
+  it balanced. Also that they can drop randomly hearts with a "low" rate. Add also a menu to start the run
+  with settings and things like that. Ill give to you the music of each phase."
+- **Result:** all of it ([changelog](changelog.md)).
+- **Problem found:** two ambiguities. "Only one random buff roll" was read as one per round, and the songs
+  were assigned to phases by their titles, since the AI cannot listen to them. "Make it balanced" had no
+  number: the AI's first guess for the drop rates nearly quintupled the bots' wins.
+- **Change made and why:** each effect was measured separately (hearts alone, shop alone), which showed
+  that hearts made the game easier far more than the shop, and the rates were set from that.
+- **Follow-up prompt (exact, in Spanish):** "hay 3 musicas diferentes, una para menú, pausa y salesman
+  (island pixel waves), para el juego normal (under the canopy), y por ultimo para el boss (claws of the
+  mangrove)" (there are 3 songs: one for menu, pause and salesman, one for the normal game, one for the
+  boss). The AI's guess from the titles was wrong for rounds 1-2, pause and salesman, and was replaced.
+
+### [Art] Graphics upgrade, M0 — 2026-11-25 — Esteban
+- **Goal:** apply the dedicated graphics prompt, one milestone at a time.
+- **Tool/model:** Claude Code, Claude Opus 5.5. The prompt itself was written with another AI session; its three
+  log entries are in `improved_graphics/prompt-log-entries.md` and still need the name of their author.
+- **Prompt (exact, with `improved_graphics.zip`):** "subelo a github and then graphics, make sure to use the
+  prompt in  GRAPHICS_UPGRADE_PROMPT.md", and later "completa el m0 y para ahi, continuare mañana" (finish M0
+  and stop there, I will continue tomorrow).
+- **Result:** M0 done ([changelog](changelog.md)).
+- **Problem found:** the AI had run ahead and drafted M1 to M3 before showing M0.
+- **Change made and why:** the draft was set aside in a git stash, unverified, and the project left at M0.
+
+### [Art] Graphics upgrade, M1 to M4 — 2026-11-25 — Esteban
+- **Goal:** the rest of the graphics prompt.
+- **Tool/model:** Claude Code, Claude Opus 5.5.
+- **Prompt (exact):** "continue now till the end of mx", read as "through the last milestone".
+- **Result:** 15 upgrades ported from the reference code ([changelog](changelog.md)).
+- **Problem found:** the reference was made for an older version. The bigger boss could not be hit at its edge,
+  the victory screen hid the death sequence, the wreck stood on the salesman, bullets hid behind palm leaves,
+  and the first captures were not repeatable: the game ran before the harness started, and tweens read the
+  real clock.
+- **Change made and why:** each was fixed while porting, and the new collision, art and flags got tests. Shipping
+  working reference code with target images made the result match far better than the earlier free attempt.
+
 ### [Deployment] Set up GitHub Pages from the plan — 2026-11-25 — brandocorti, oscarcuevasm
 - **Goal:** put the game online, following `docs/deployment-plan.md` (written by oscarcuevasm, commit
   `f444cd4`), working on the `deployment` branch he created and merging into `main` only at the end.
@@ -150,20 +304,237 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
 
 ### [Naming] Rename the game and the repo to Claw Survival — 2026-11-27 — brandocorti
 - **Goal:** replace the placeholder title `[GAME TITLE]` and the repository name `GEN_AI` with the final name,
-  everywhere, before the first deploy.
+  everywhere.
 - **Tool/model:** Claude Code (Sonnet 5.5) in VS Code.
 - **Prompt** (originally in Italian, translated): "Can we change the name of the repo and the name of the game
   everywhere to Claw Survival?"
-- **Result:** the agent searched the repo first (11 files with the old names), then asked two questions: which
-  repo slug (answer: `Claw-Survival`) and whether to touch the original prompt file (answer: leave it as it is).
-  It then replaced the names in the docs, `package.json`, the page title and the Vite comment.
+- **Result:** the agent searched the repo first, then asked two questions: which repo slug (answer:
+  `Claw-Survival`) and whether to touch the original prompt file (answer: leave it as it is). It then replaced the
+  names in the docs, `package.json`, the page title and the menu title.
 - **Problem found:** a blind find-and-replace would have rewritten history: the original prompt
-  (`prompts/game-prompt-v1.md`) and older changelog entries must keep the names they had at the time.
-  Renaming the repo also changes the Pages address and local clone folders.
-- **Change made and why:** replaced only current-facing text; the history stays as written and the new
-  changelog entry records the rename. The agent had asked before choosing the slug because it ends up in a public URL.
+  (`prompts/game-prompt-v1.md`) and older changelog entries must keep the names they had at the time. The rename
+  was first done on the `deployment` branch; `main` had moved on and had two more places with the old name (the
+  menu title in `MenuScene.js` and the local-storage settings key), which a copy of the first change would have missed.
+- **Change made and why:** the agent searched `main` again instead of copying the diff, and applied the rename
+  there separately. It renamed the settings key too, for consistency, which resets saved settings once.
+
+### [Merge] Merge main into the online branch: one clock per island — 2026-11-27 — alvarofeher
+- **Goal:** bring `main`'s gameplay (salesman, money, hearts, menu, music, graphics) into the online
+  branch without changing it, and add online play on top.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompt (a conversation, in order):**
+  1. "how hard would it be to merge the online branch with the main branch?" then "dont do anything
+     yet, just evaluate". The model dry-ran the merge (`git merge-tree`, nothing touched): 7 files in
+     conflict, and a bigger problem than the conflicts. `main`'s salesman pauses the game, but the
+     online branch shares one clock between all islands and therefore never pauses.
+  2. "should i first merge main into tryinOnline branch? and then you fix whatever but just keping the
+     online side from my branch and leave main as it is gameplay wise, just adding online feature".
+     The model agreed and proposed: main wins on gameplay, the online branch wins on networking.
+     It suggested that online the shop could not pause and should time out like the cards.
+  3. **The correction:** "why cant it be frozen online if players dont play in the same island? each
+     player plays its own solo run until they reach the final. if any debuff is sent just make it show
+     when the player closes the salesman of finishes choosing an ability".
+  4. "each island uses its own clock, each player will do different amount of rounds depending on its
+     skill, its part of the game". The model pointed out that on `main` rounds are fixed by time (5 x 60 s),
+     so skill would not change the number of rounds, and offered three rule sets (A: clear a wave to
+     advance, B: fixed time with endless rounds, C: keep main's timed rounds).
+  5. "with C can we make the choosing of cards and salesman stop the game while that player chooses and
+     not affect others?" then "then lets do it this way i just merged main into tryingOnline."
+- **Result:** the merge was resolved with one clock per island (see the [changelog](changelog.md)).
+  Cards and the salesman freeze only the player's own island, the auto-pick is gone, and the salesman,
+  coins and hearts work online. The model also added an end-to-end server test (E at the salesman over
+  real WebSockets) and played a two-player match in two headless Chrome tabs. Screenshots are in
+  `production/qa/evidence/`.
+- **Problem found:**
+  - The model's first plan treated the shared clock as a constraint of online play. It was only a design
+    choice of the earlier online prompt ([v2: own islands, shared clock](#multiplayer-v2-own-islands-shared-clock-curses-and-a-final-fight--2026-11-25--alvarofeher)).
+    The person, who knows the game design, saw that separate islands do not need a shared clock.
+  - Prompt 4 mixed two ideas: per-island clocks, and "different amount of rounds depending on skill".
+    The second does not follow from the first under `main`'s rules. The model checked the round rules in
+    the code instead of assuming, and asked before changing gameplay.
+  - The model's first headless test showed the shop "open" while the island's clock still moved. The game
+    was right; the test script was wrong: it kept pressing E until the client saw the shop, and on the
+    server a second E closes the shop. The script was changed to press once.
+- **Change made and why:** prompt 3 changed the design (the shop timeout was replaced by per-island
+  freezing), and prompt 5 fixed the round rules (C: timed rounds, as on `main`). Asking "evaluate first"
+  (prompt 1) gave a cost estimate and exposed the design clash before any file was touched.
+- **Open:** an optional cap on total pause time per player, so nobody can keep the others waiting forever;
+  debuffs that wait until the player closes the shop or picks a card (prompt 3) are not built yet.
+
+### [Bug] "It gets frozen" — 2026-11-27 — alvarofeher
+- **Goal:** fix a freeze seen when testing the merged online mode by hand.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompt:** "how can i test the online", then, after trying it: "it gets frozen".
+- **Result:** the model did not ask for more detail first. It reasoned about what the merge had
+  changed: frozen islands keep the same world time, and the client's snapshot buffer drops any snapshot
+  that is not newer (`SnapshotBuffer.push`). It wrote a test that sends a frozen island through the real
+  encode, wire, decode and buffer path. The test failed: the shop never even showed as open, and a
+  purchase or the second card choice never arrived. It then fixed the snapshot to carry the server's
+  clock (always moving) next to the island's own time, and the test passed.
+- **Problem found:** the model's own headless check of the merge had passed, because it bought nothing
+  and never had two level-ups at once. A two-word bug report from a person playing found what the
+  automated play-through missed.
+- **Change made and why:** a regression test (`tests/unit/net/frozenIsland.test.js`) now covers
+  buying and a double level-up on a frozen island. It was watched failing before the fix.
+
+### [Bug] "It finishes after one round" — 2026-11-27 — alvarofeher
+- **Goal:** online runs should last up to the final boss, and solo should still work after an online match.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompt:** "it finishes after one round why? it should get till the boss. also if i finish the online
+  game and want to play solo I cant"
+- **Result:** the model traced both bugs to their causes before changing code:
+  1. The match still used the first online design's rule "with 2+ players, end as soon as at most one
+     is alive", and online islands were built without the final boss. With an idle second window, the
+     other player died in round 1 and the match ended for both.
+  2. Phaser's `Systems.start` only replaces a scene's data when new data is given (checked in
+     `node_modules/phaser/src/scene/Systems.js`), so the menu's `scene.start('Game')` reused
+     `{ mode: 'online', transport }` from the finished match.
+  It wrote the new rule tests first (7 failed on the old code), then changed `match.js`: every island
+  gets its final boss, deaths only take that player out, and the match ends when every run is over.
+  The winner rule was the model's own proposal and is a placeholder until the PvP final exists.
+  A two-browser run confirmed: the guest leaves and the host plays on; then the host goes back to the
+  menu and a solo run starts.
+- **Problem found:** the rule was written for a different game design (a shared PvP match) and survived
+  the merge because no test described the new design. One of the model's new tests also hung: it waited
+  for an island that was frozen on purpose by an unpicked card.
+- **Change made and why:** tests now state the per-island rules ("when a player dies the others play
+  on", "each island gets its own final boss"). Every scene start passes its data explicitly.
+
+### [Online] Spectating for players who are out — 2026-11-27 — alvarofeher
+- **Goal:** let players who died online watch the players still playing, and switch between them.
+- **Tool/model:** Claude Code, Claude Opus 5.5.
+- **Prompts (exact), in order:**
+  1. "how hard would it be to make the other online players who died be able to watch the remaining players
+     gameplay. if there are many give them an option to swap views" (asked for an estimate first, not code)
+  2. "right now im in the online gameplay branch. i dont want to merge the animation yet"
+  3. "go ahead" (after the AI proposed the behaviour, defaults and file list)
+- **Result:** the estimate (about a day, mostly client work) came first, then a plan with defaults (2 s delay,
+  Q / E, auto-switch) that was approved before any code. The server stays authoritative: the client only asks for
+  the next or previous player. Unit tests, a real-server test, and a browser run against 3 bots.
+- **Problem found:** (1) Switching islands would have made every sprite slide from one island to the other, because
+  the client smooths movement between the last two snapshots; the buffer now starts over when the island changes.
+  (2) Many places assumed your own player is on the island being drawn (camera, HUD, cards, shop, shake), which
+  would have stopped drawing while watching; they now follow the player on screen. (3) One of the AI's own tests
+  was wrong (it expected the match clock to keep running after everyone was out), and its first browser check
+  read the result too early; both were corrected, not the code.
+- **Change made and why:** asking for an estimate before code, then approving a plan, kept the change to the files
+  listed up front; the AI also noticed that the boss intro animation (on another branch) would not freeze an
+  online game, which is noted for when the branches are merged.
+
+### [Juice] Comic "HIT!" pop-up when the hero is hit — 2026-11-27 — alvarofeher
+- **Goal:** clearer feedback when the player takes damage.
+- **Tool/model:** Claude Code, Claude Opus 5.5.
+- **Prompt (exact):** "put some feedback for the hits the character receives. make a HIT text appear in bold
+  thick white letters for a short time in a comic style next to the character."
+- **Result:** a "HIT!" sprite generated in code (chunky 2-px letters, thick dark outline, drop shadow, slanted)
+  that pops in with a random tilt next to the hero, holds, then floats up and fades (about 0.5 s).
+  [Changelog](changelog.md).
+- **Problem found:** in the first in-game capture (`production/qa/evidence/2026-11-27-14-52-59_hit-text-hold.png`)
+  the slant moved whole letter blocks, so the edges were jagged and the "H" looked like an "N". The game's
+  3x5 pixel font was too small to look "bold and thick", so the AI drew new glyphs instead of reusing it.
+- **Change made and why:** the slant now shifts one texture pixel every 3 rows, the letters are 7 rows tall and
+  the H has a wider gap. The second capture (`2026-11-27-14-53-35_hit-text-hold.png`) reads clearly.
+
+### [Art] Generated entrance animation for the Crab Emperor — 2026-11-27 — alvarofeher
+- **Goal:** replace the code-drawn boss name card with a generated entrance animation that pauses the game.
+- **Tool/model:** animation: TODO (tool and prompt used to generate `assets/animations/crab_intro_animation/`).
+  Integration: Claude Code, Claude Opus 5.5.
+- **Prompt (exact, integration):** "i added in assets a folder for the crab intro animation. it is a generated
+  animation that must replace the current intro for the final boss. i want the animation to appear and stop the
+  game while it plays. keep the music running while it plays and let the game continue after it"
+- **Result:** the 90 transparent overlay frames play at 30 fps over the frozen game; the music is untouched; a 0.3 s
+  fade-out at the end, then play resumes ([changelog](changelog.md)).
+- **Problem found:** the animation has no outro (it ends on a held pose), so cutting straight back to the game was
+  abrupt; a short fade was added. The production build inlines the smallest frames as `data:` URLs, so ordering
+  frames by URL would have scrambled them; they are ordered by file name instead.
+- **Change made and why:** the animation pauses together with the pause menu, so opening the menu during it does
+  not skip it.
+
+### [Art] Boss entrance animation, second version — 2026-11-27 — alvarofeher
+- **Goal:** a stronger Crab Emperor portrait in the entrance animation.
+- **Tool/model:** animation: TODO (tool, and the prompt changes from the first version). Integration: Claude Code,
+  Claude Opus 5.5.
+- **Prompt (exact, integration):** "make it with the new crab intro animation. remove the old one if needed"
+- **Result:** a new 90-frame set with a muscular, open-jawed crab replacing the round one; same layout and timing,
+  so only the folder the game reads changed.
+- **Problem found:** TODO (what was wrong with the first portrait).
+- **Change made and why:** TODO (what changed in the generation prompt and why).
+
+### [Merge] Boss entrance into the online branch: freeze on the server — 2026-11-30 — alvarofeher
+- **Goal:** bring the boss entrance animation and the "HIT!" pop-up into `tryingOnline`, with the game frozen
+  (or at least harmless) for the player while the entrance plays, online too.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompts (exact), in order:**
+  1. "can i merge this into the tryinhOnlineTest?"
+  2. "yes do the merge but i want the game to freeze or not affect the player during the boss cutscene"
+- **Result:** the model dry-ran the merge first (`git merge-tree`, nothing touched): 4 files in conflict, and one
+  that needed a design decision. The cutscene froze the game on the client, which the online server ignores.
+  After prompt 2 it moved the freeze into the shared simulation (`world.cutsceneLeft`, checked first in
+  `stepWorld`), so the server holds that island exactly like it does for the shop. See the [changelog](changelog.md).
+- **Problem found:** the model's first answer was wrong on one point. It searched for `finale: 'external'` and
+  concluded the Crab Emperor never appears online, so the freeze question would not matter there. The online
+  branch's own changelog, read while resolving the doc conflicts, showed that every online island now ends with
+  its own Emperor; `finale: 'external'` is dead code left in the spawner. The model corrected itself before writing code.
+  It had also proposed sending "stand still" input while the cutscene plays, which would still have let the boss and
+  bullets hurt the player; the user's prompt asked for no effect on the player, which only a server-side freeze gives.
+- **Change made and why:** the hold is computed from the animation (`frames / fps + fadeOutSeconds`) so the
+  simulation and the overlay end together. A regression test was watched failing with the hold disabled.
+- **Follow-up prompt:** "make sure the game does not break". The model drove the real game in headless Chrome
+  (solo, `?classic`, pause during the entrance, and an online match against a bot on a real server with a
+  shortened match) and checked the frozen clock and position from the game state, not only from screenshots.
+  Everything passed; the only console error was a missing favicon, which it traced before dismissing.
+
+### [Merge] Online play lands on main — 2026-11-30 — alvarofeher
+- **Goal:** move the finished online branch into `main`.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompt (exact):** "merge tryingOnline into main"
+- **Result:** a dry run first showed that `main` had moved on (the rename to Claw Survival by a teammate) and that only
+  the two docs files conflicted. Both sides' entries were kept.
+- **Problem found:** a clean code merge does not prove the rename reached files that exist only on the online
+  branch (lobby, server, tools). The model searched the merged tree for the old names (`[GAME TITLE]`,
+  `island-roguelike`, `GEN_AI`) and found none, then reran the tests and the browser checks on the merged result.
+- **Change made and why:** none needed in the code; the check is recorded because the rename prompt above hit the
+  same risk on another branch.
 
 ## Model limitations met so far (and how we handled them)
+
+- **A wrong diagnosis, and a test that could not fail.** All players were dropped about 3 s after a match
+  ended. The model's first explanation was close but wrong:
+  - **First theory:** the room clock stops whenever no simulation loop runs. A regression test written
+    for that theory passed on the unfixed code.
+  - **Second attempt:** a test that ended the match by a player *leaving*. It also passed, because a
+    leave ends the match outside a tick and never reaches the line that stops the loop.
+  - **The real cause,** found in the Colyseus source: stopping the loop leaves a stale handle behind,
+    so after the first match nothing advances the clock that Colyseus's per-second message limit reads.
+  - Only a test where a player *dies during a tick* failed with the real 4002 drop. After the fix it passes.
+- **Inventing content.** Writing the menu, the model filled the missing game title with one it made up.
+  It caught this itself, but the lesson is the same as for the documentation: placeholders the team has
+  not decided must stay placeholders.
+
+- **Outdated knowledge of a library (Colyseus 0.18).** The model assumed, from older versions, that
+  defining `onUnhandledMessage` makes the server ignore unknown messages. In 0.18 the client is
+  still disconnected. A test over real WebSockets showed it. The model then read the library's
+  source, kept the stricter behaviour (our client never sends unknown messages) and changed the test
+  to check it. Also from the source: Colyseus always loads pm2's metrics module, which broke Vitest's
+  process pool, so the server tests run in worker threads.
+- **A test that passes is not proof.** The first shared-clock test passed even when the arenas ignored
+  the shared clock, because they all stepped together anyway. The model broke each new rule on purpose
+  to see the tests fail. That showed the gap, and a test that moves the clock directly now catches it.
+- **A self-made bug the model's own check missed.** After the merge the model played a scripted online
+  match and declared it working; a person found a freeze within minutes. The script only did what the
+  model thought of (open the shop, pick one card), not what a player does (buy, level up twice).
+  Lesson: a scripted play-through tests the path the author imagined; hand testing is still needed.
+- **Stale rules survive a design change.** When the design moved from one shared PvP match to one solo run
+  per island, the old "last alive wins at once" rule stayed in the code and its tests stayed green. The
+  model only found it after a person reported runs ending in round 1. Lesson: when the design changes, ask
+  the model to list the old rules that no longer fit, not only to add the new ones.
+- **A design choice taken for a constraint.** Merging the branches, the model assumed online islands must
+  share one clock and proposed a shop timeout. The person pointed out that separate islands need no shared
+  clock, which made online play simpler (no timeouts) and identical to solo. Lesson: when the model says
+  "this cannot work online", ask why, and check whether the reason is a rule of the game or an earlier prompt.
+- **A command that would have destroyed work.** To undo those deliberate breaks, the model ran
+  `git checkout -- <file>`, which would also have thrown away its own uncommitted changes to those files.
+  Claude Code's safety check blocked it. The model switched to restoring from copies in a scratch folder.
 
 - **The first version had real bugs that only tests caught.** In milestone 1 the agent's own
   unit tests failed 5 times on the first run: two because walls stopped the player 1–2 px early
