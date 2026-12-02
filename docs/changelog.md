@@ -6,6 +6,16 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-12-02 — Fix: the curse test that blocked every deploy — Davide Ermellino — commit (pending)
+- **Type:** fix
+- **What changed:** the integration test "a client can pick a curse card with targetId" now checks the curse on the
+  bot (`recentCurses`) instead of patching `world.events.push`. Since the curses merge it failed on every GitHub
+  run, so the public site was stuck on the 17:02 version.
+- **Modules/files touched:** `tests/integration/server/matchRoom.test.js`.
+- **Why:** every snapshot (each 50 ms) replaces `world.events` with a new array (`drainEvents`). The patched push
+  stopped seeing events, so the test passed only on machines fast enough to deliver the curse before the next
+  snapshot. With a 100 ms pause added, the old test fails with the same error GitHub showed; the new one passes.
+
 ### 2026-12-02 — Online: your own player moves at once (client-side prediction) — Davide Ermellino — commit (pending)
 - **Type:** feature
 - **What changed:** online, your own player now reacts to the keys immediately instead of about 200 ms later. The

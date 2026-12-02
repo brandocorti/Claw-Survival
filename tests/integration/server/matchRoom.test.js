@@ -294,7 +294,6 @@ describe('online room', () => {
 
     const match = serverRoom(host.roomId).match;
     const hostEntry = match.players.find((e) => e.id === host.sessionId);
-    const botEntry = match.players.find((e) => e.id === 'bot-1');
     const me = getMatchPlayer(match, host.sessionId);
     const bot = getMatchPlayer(match, 'bot-1');
 
@@ -318,26 +317,20 @@ describe('online room', () => {
     expect(me.cardChoice).not.toBe(null);
     expect(host.state.phase).toBe('waves');
 
-    // Valid rival targetId delivers the curse to bot-1
-    let sawBotCurseEvent = false;
-    const origPush = botEntry.world.events.push.bind(botEntry.world.events);
-    botEntry.world.events.push = (...items) => {
-      for (const item of items) {
-        if (item?.type === 'curseReceived' && item.curseId === curseId && item.senderId === host.sessionId) {
-          sawBotCurseEvent = true;
-        }
-      }
-      return origPush(...items);
-    };
-
+    // Valid rival targetId delivers the curse to bot-1. Checked on the bot itself, not by
+    // patching botEntry.world.events.push: every snapshot drains the events into a new array
+    // (drainEvents), so a patched push stopped seeing events after 50 ms and the test only
+    // passed on machines fast enough to deliver the curse before the next snapshot.
+    // recentCurses records every delivered curse with its sender, instant ones included.
+    const hasCurse = () => (bot.recentCurses ?? []).some((c) => c.curseId === curseId && c.sourceId === host.sessionId);
     host.send('pickCard', { index: curseIdx, targetId: 'bot-1' });
     const deliverStart = Date.now();
-    while (me.cardChoice !== null || !sawBotCurseEvent) {
+    while (me.cardChoice !== null || !hasCurse()) {
       if (Date.now() - deliverStart > 2000) throw new Error('curse was not delivered to bot-1');
       await new Promise((r) => setTimeout(r, 20));
     }
     expect(me.cardChoice).toBe(null);
-    expect(sawBotCurseEvent).toBe(true);
+    expect(hasCurse()).toBe(true);
     expect(bot.alive).toBe(true);
   });
 
