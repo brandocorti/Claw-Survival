@@ -102,32 +102,35 @@ export class Lighting {
       this.H = map.height * map.tileSize;
     }
     if (preset === 'gulag') {
-      this.wash.setVisible(true).setFillStyle(0x162238, 0.28);
-      this.sun.setTint(0x6b88b8).setAlpha(0.04);
-      this.vignette.setTint(0x10182a).setAlpha(1);
+      this.wash.setVisible(true).setFillStyle(0x101828, 0.12);
+      this.sun.setTint(0x6b88b8).setAlpha(0.03);
+      this.vignette.setTint(0x0c1220).setAlpha(1);
       for (const c of this.clouds) c.setVisible(false);
+      this.motes?.setParticleTint(0xff9a3c);
       if (this.cm) {
         this.cm.reset();
-        this.cm.saturate(-0.15);
-        this.cm.contrast(0.12, true);
-        this.cm.brightness(0.84, true);
+        this.cm.saturate(-0.08);
+        this.cm.contrast(0.1, true);
+        this.cm.brightness(0.94, true);
       }
     } else if (preset === 'pvp') {
-      this.wash.setVisible(true).setFillStyle(0xff8c38, 0.14);
-      this.sun.setTint(0xff9a3c).setAlpha(0.16);
-      this.vignette.setTint(0x3a1810).setAlpha(0.9);
+      this.wash.setVisible(true).setFillStyle(0xff7a2e, 0.07);
+      this.sun.setTint(0xffa64d).setAlpha(0.14);
+      this.vignette.setTint(0x2b1210).setAlpha(0.85);
       for (const c of this.clouds) c.setVisible(true).setAlpha(0.06);
+      this.motes?.setParticleTint(0xffd27a);
       if (this.cm) {
         this.cm.reset();
-        this.cm.saturate(0.25);
-        this.cm.contrast(0.08, true);
-        this.cm.brightness(0.98, true);
+        this.cm.saturate(0.18);
+        this.cm.contrast(0.06, true);
+        this.cm.brightness(0.96, true);
       }
     } else {
       this.wash.setVisible(false);
       this.sun.clearTint().setAlpha(0.08);
       this.vignette.clearTint().setAlpha(1);
       for (const c of this.clouds) c.setVisible(true).setAlpha(0.08);
+      this.motes?.setParticleTint(0xfff1b0);
       if (this.cm) {
         this.cm.reset();
         this.cm.saturate(0.15);

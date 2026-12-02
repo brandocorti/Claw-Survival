@@ -3,6 +3,9 @@
 import { DEPTH } from '../systems/depth.js';
 import { GFX } from '../gfx/flags.js';
 import { createHeroTextures } from '../gfx/hero.js';
+import { PALETTE as P, hexToInt } from '../art/palette.js';
+
+const DELAY_ECHO_TICKS = 9;
 
 const WALK_FPS = 8;
 const HURT_FLASH_SECONDS = 0.12;
@@ -29,7 +32,7 @@ export class PlayerView {
   constructor(scene, playerCfg) {
     this.cfg = playerCfg;
     this.shadow = scene.add.image(0, 0, 'shadow').setDepth(DEPTH.SHADOW);
-    this.shieldAura = scene.add.image(0, 0, 'shieldAura').setDepth(DEPTH.FX).setVisible(false);
+    this.shieldAura = scene.add.sprite(0, 0, 'shieldAura', '0').setDepth(DEPTH.FX).setVisible(false);
     this.scene = scene;
     if (GFX.hud) {
       // Player marker ring: keeps the hero readable inside a horde (and colours players in multiplayer)
@@ -42,6 +45,15 @@ export class PlayerView {
     }
     if (GFX.hero) createHeroTextures(scene);
     this.body = GFX.hero ? scene.add.sprite(0, 0, 'hero', 'down_idle0') : scene.add.sprite(0, 0, 'castaway', 'down_0');
+    this.delayEcho = scene.add.sprite(0, 0, GFX.hero ? 'hero' : 'castaway', GFX.hero ? 'down_idle0' : 'down_0')
+      .setTint(hexToInt(P.curse))
+      .setAlpha(0.38)
+      .setVisible(false);
+    this.delayTrail = [];
+    this.invertBadge = scene.add.image(0, 0, 'effect-invertControls')
+      .setScale(0.75)
+      .setDepth(DEPTH.FX + 1)
+      .setVisible(false);
     this.weapon = GFX.hero ? scene.add.sprite(0, 0, 'sling2', 'rest').setOrigin(0.2, 0.5) : scene.add.image(0, 0, 'slingshot').setOrigin(0.2, 0.5);
     this.shotT = 9;
     this.idleClock = 0;
@@ -66,11 +78,13 @@ export class PlayerView {
     this.ring?.setPosition(rx, ry + 3).setVisible(p.alive).setStrokeStyle(1, colorForPlayer(p.id), 0.55 + 0.35 * Math.sin(time * 5));
 
     if (p.alive && p.stats?.invulnerable) {
+      const auraFrame = String(Math.floor(time * 8) % 4);
       this.shieldAura
+        .setFrame(auraFrame)
         .setPosition(rx, GFX.hero ? ry - 8 : ry - 4)
-        .setScale(GFX.hero ? 1.35 : 1)
+        .setScale(GFX.hero ? 1.15 : 0.9)
         .setDepth(y + 0.2)
-        .setAlpha(0.6 + 0.3 * Math.sin(time * 12))
+        .setAlpha(0.7 + 0.25 * Math.sin(time * 10))
         .setVisible(true);
     } else {
       this.shieldAura.setVisible(false);
@@ -82,6 +96,9 @@ export class PlayerView {
       this.body.setOrigin(0.5, 0.5).setPosition(rx, ry).setRotation(Math.PI / 2).setAlpha(0.8).setScale(1);
       this.body.setTint(0x9a8a8a).setDepth(y);
       this.weapon.setVisible(false);
+      this.invertBadge.setVisible(false);
+      this.delayEcho.setVisible(false);
+      this.delayTrail.length = 0;
       return;
     }
 
@@ -152,6 +169,48 @@ export class PlayerView {
         .setFlipY(c < 0)
         .setDepth(dir === 'up' ? y - 0.1 : y + 0.1);
     }
+
+    // Per-player curse cues: overhead invert halo & input-delay purple lag echo.
+    const hasInvert = Boolean(p.effects?.some((e) => e.id === 'invertControls'));
+    if (hasInvert) {
+      const bob = Math.round(Math.sin(time * 6) * 1.5);
+      this.invertBadge
+        .setPosition(rx + Math.round(Math.sin(time * 4) * 1.5), ry - (GFX.hero ? 24 : 18) + bob)
+        .setAlpha(0.75 + 0.25 * Math.sin(time * 9))
+        .setVisible(true);
+    } else {
+      this.invertBadge.setVisible(false);
+    }
+
+    const hasDelay = Boolean(p.effects?.some((e) => e.id === 'inputDelay'));
+    if (hasDelay) {
+      this.delayTrail.push({
+        x: this.body.x,
+        y: this.body.y,
+        tex: this.body.texture.key,
+        frame: this.body.frame.name,
+        flipX: this.body.flipX,
+        ox: this.body.originX,
+        oy: this.body.originY,
+      });
+      if (this.delayTrail.length > DELAY_ECHO_TICKS) this.delayTrail.shift();
+      const ghost = this.delayTrail[0];
+      if (ghost && Math.hypot(ghost.x - this.body.x, ghost.y - this.body.y) > 1.5) {
+        this.delayEcho
+          .setTexture(ghost.tex, ghost.frame)
+          .setOrigin(ghost.ox, ghost.oy)
+          .setFlipX(ghost.flipX)
+          .setPosition(Math.round(ghost.x), Math.round(ghost.y))
+          .setDepth(y - 0.2)
+          .setAlpha(0.32 + 0.12 * Math.sin(time * 12))
+          .setVisible(true);
+      } else {
+        this.delayEcho.setVisible(false);
+      }
+    } else {
+      this.delayEcho.setVisible(false);
+      this.delayTrail.length = 0;
+    }
   }
 
   /** Slingshot kick: band pulled for a moment, hand recoils. */
@@ -165,6 +224,8 @@ export class PlayerView {
     this.ring?.destroy();
     this.dust?.destroy();
     this.body.destroy();
+    this.delayEcho.destroy();
+    this.invertBadge.destroy();
     this.weapon.destroy();
   }
 }

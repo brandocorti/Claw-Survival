@@ -7,6 +7,8 @@
 import * as Phaser from 'phaser';
 import { CONFIG } from '../../shared/config.js';
 import { BEACH_ARENA } from '../../shared/content/arenas/beach.js';
+import { GULAG_ARENA } from '../../shared/content/arenas/gulag.js';
+import { PVP_ARENA } from '../../shared/content/arenas/pvpBeach.js';
 import { LocalTransport } from '../network/LocalTransport.js';
 import { MapView } from '../entities/MapView.js';
 import { PlayerView } from '../entities/PlayerView.js';
@@ -74,15 +76,20 @@ export class GameScene extends Phaser.Scene {
       this.transport = data.transport;
       this.config = this.transport.config;
     } else {
-      const { config, startRound, startCards, startAtBoss, spawnStartPickup, seed } = readDevOptions(
+      const { config, startRound, startCards, startAtBoss, spawnStartPickup, arena, seed } = readDevOptions(
         CONFIG,
         window.location.search,
       );
       this.config = config;
+      const arenaDef = arena === 'gulag'
+        ? GULAG_ARENA
+        : arena === 'pvp'
+          ? { ...PVP_ARENA, props: GFX.props }
+          : { ...BEACH_ARENA, props: GFX.props };
       this.transport = new LocalTransport({
         // The classic look has no props, so they must not block the way either.
         config,
-        arena: { ...BEACH_ARENA, props: GFX.props },
+        arena: arenaDef,
         seed,
         startRound,
         startCards,
@@ -221,12 +228,14 @@ export class GameScene extends Phaser.Scene {
     this.abilityViews.sync(world, alpha, this.transport.renderTime);
     const hidden = world.enemies.filter((e) => e.boss);
     for (const p of world.players) if (p.alive) hidden.push(p);
-    this.mapView.props?.update(hidden, dt);
+    this.mapView.update(hidden, dt, world.time);
   }
 
   /** Visual reactions to simulation events. */
   handleEvents(events, world) {
     this.mapView.handle(events);
+    this.abilityViews.handle(events);
+    this.curseOverlay.handle(events, this.hud.viewedPlayerId);
     this.effects.handle(events);
     this.requestHitStop(this.juice?.handle(events) ?? 0);
     this.hud.handle(events);
@@ -420,7 +429,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   destroyMapView() {
-    this.time.removeAllEvents();
+    this.mapView?.destroy();
     if (this.mapViewObjects) {
       for (const obj of this.mapViewObjects) {
         this.tweens.killTweensOf(obj);
@@ -428,12 +437,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.mapViewObjects = [];
     }
-    this.mapView?.layer?.destroy();
-    this.mapView?.tilemap?.destroy();
     this.mapView = null;
-    for (const key of ['terrain0', 'terrain1', 'terrain2']) {
-      if (this.textures.exists(key)) this.textures.remove(key);
-    }
   }
 
   /** Rebuilds terrain, props, vendor, minimap, camera bounds, and lighting when the map changes. */

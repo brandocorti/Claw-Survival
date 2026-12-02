@@ -33,6 +33,8 @@ export class BulletViews {
       if (!view) {
         view = this.acquire(b.team);
         this.active.set(b.id, view);
+      } else if (view.team !== b.team) {
+        this.promoteReflected(view, b.team);
       }
       const x = Math.round(b.prevX + (b.x - b.prevX) * alpha);
       const y = Math.round(b.prevY + (b.y - b.prevY) * alpha);
@@ -60,20 +62,46 @@ export class BulletViews {
     }
   }
 
+  /** Upgrades an enemy bullet view in-place when orbitShield reflects it back at enemies. */
+  promoteReflected(view, newTeam) {
+    view.team = newTeam;
+    view.reflected = true;
+    view.sprite.setTexture('reflectedBullet');
+    if (view.glow) view.glow.setTint(0x4de1ff).setScale(1.15).setAlpha(0.75);
+    if (GFX.juice) {
+      if (!view.trail) {
+        view.trail = [0.85, 0.55, 0.3].map((a, k) =>
+          this.scene.add.image(0, 0, 'px').setScale(k === 0 ? 1 : 0.6).setAlpha(a));
+      }
+      view.trail.forEach((t, k) => t.setTint(k === 0 ? 0xffffff : k === 1 ? 0x8ff4ff : 0x4de1ff));
+    }
+  }
+
   acquire(team) {
     const view = this.pools[team].pop() ?? {
       team,
+      reflected: false,
       sprite: this.scene.add.image(0, 0, TEXTURE[team]),
       shadow: this.scene.add.image(0, 0, 'bulletShadow').setDepth(DEPTH.SHADOW),
     };
-    if (GFX.light && !view.glow) view.glow = addGlow(this.scene, team === 'player' ? 0xffc84a : 0xff3d4a, team === 'player' ? 0.7 : 0.9, team === 'player' ? 0.5 : 0.6);
-    if (GFX.juice && !view.trail && team === 'player') {
-      view.trail = [0.75, 0.5, 0.25].map((a, k) => this.scene.add.image(0, 0, 'px').setScale(k === 0 ? 1 : 0.5).setTint(k === 0 ? 0xfff7c2 : 0xffb52e).setAlpha(a));
+    view.team = team;
+    view.reflected = false;
+    view.sprite.setTexture(TEXTURE[team]).setVisible(true);
+    if (GFX.light) {
+      if (!view.glow) view.glow = addGlow(this.scene, team === 'player' ? 0xffc84a : 0xff3d4a, team === 'player' ? 0.7 : 0.9, team === 'player' ? 0.5 : 0.6);
+      view.glow
+        .setTint(team === 'player' ? 0xffc84a : 0xff3d4a)
+        .setScale(team === 'player' ? 0.7 : 0.9)
+        .setAlpha(team === 'player' ? 0.5 : 0.6)
+        .setVisible(true);
+    }
+    if (GFX.juice && team === 'player') {
+      if (!view.trail) {
+        view.trail = [0.75, 0.5, 0.25].map((a, k) => this.scene.add.image(0, 0, 'px').setScale(k === 0 ? 1 : 0.5).setAlpha(a));
+      }
+      view.trail.forEach((t, k) => t.setTint(k === 0 ? 0xfff7c2 : 0xffb52e).setVisible(false));
     }
     if (view.hist) view.hist.length = 0; else view.hist = [];
-    view.glow?.setVisible(true);
-    view.trail?.forEach((t) => t.setVisible(false));
-    view.sprite.setVisible(true);
     view.shadow.setVisible(true);
     return view;
   }

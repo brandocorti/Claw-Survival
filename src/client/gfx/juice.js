@@ -57,6 +57,23 @@ function ensureTextures(scene) {
     ctx.fillRect(0, 0, 2, 2);
     t.refresh();
   }
+  {
+    const t = scene.textures.createCanvas('lavaCrater', 36, 22);
+    const ctx = t.getContext();
+    for (let y = 0; y < 22; y++) {
+      for (let x = 0; x < 36; x++) {
+        const ang = Math.atan2((y - 10.5) * 1.55, x - 17.5);
+        const jag = 0.78 + 0.22 * Math.sin(ang * 6) + (hash2(Math.round(ang * 8), 0, 12) - 0.5) * 0.2;
+        const d = Math.sqrt(((x - 17.5) / 18) ** 2 + ((y - 10.5) / 11) ** 2) / jag;
+        if (d > 1) continue;
+        if (d < 0.36) ctx.fillStyle = (x + y) % 3 === 0 ? '#ffb52e' : '#ff5a1f';
+        else if (d < 0.68) ctx.fillStyle = 'rgba(38,24,20,0.88)';
+        else ctx.fillStyle = 'rgba(68,46,36,0.55)';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    t.refresh();
+  }
 }
 
 export class Juice {
@@ -94,7 +111,9 @@ export class Juice {
       if (e.type === 'explosion') explosions++;
       if (e.type === 'enemyDied' && e.boss) bossDied = true;
       if (e.type === 'enemyDied') this.burst(e);
-      else if (e.type === 'explosion') this.drawDecal('scorch', e.x, e.y, 0xffffff, Math.min(0.7, e.radius / 40), 0.85);
+      else if (e.type === 'volcanoRockImpact') {
+        this.drawDecal('lavaCrater', e.x, e.y, 0xffffff, Math.min(1, (e.radius || 22) / 22), 0.9);
+      } else if (e.type === 'explosion') this.drawDecal('scorch', e.x, e.y, 0xffffff, Math.min(0.7, e.radius / 40), 0.85);
     }
     if (bossDied) return 4;
     return explosions >= BIG_CHAIN ? 3 : 0;

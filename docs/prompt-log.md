@@ -657,3 +657,11 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
   filled in a motivation for the control change and a claim about playtesting that nobody had
   stated, and described a safety hook it had not checked. It reported this itself a few days
   later. Lesson: AI-written process documentation must be checked by the person it speaks for.
+
+### [Assets & Visuals] Graphics & Art Team pass — 2026-12-02
+- **Goal:** Upgrade all post-M4 placeholder icons, gameplay sprites, buff pickups, Gulag Pit and Final PvP environments, ability VFX/telegraphs, and curse overlays to the M1–M4 `improved_graphics` visual standard without touching simulation rules.
+- **Tool/model:** Antigravity agentic coding assistant (planning-first workflow using `improved_graphics/` references).
+- **Prompt:** User assigned the Graphics & Art Team role referencing `improved_graphics/` and requested `/plan` before execution, covering `effectArt.js`, `cardArt.js`, `sprites.js`, `BuffPickupViews.js`, `gulagPit.js`, `pvpBeach.js`, `AbilityViews.js`, and `CurseOverlay.js`.
+- **Result:** Implemented all 4 visual phases across 21 client/test files; `npm run smoke` passed 43 test files (367 tests) and Vite production build ([changelog](changelog.md#2026-12-02--graphics--art-team-pass-upgraded-icons-animated-buff-pickups-gulag-pit--sunset-pvp-environments-vfx-polish--commit-pending)).
+- **Problem found:** `buffOrbFrame(0)` initially placed the specular sweep at `x + y = 0`, which fell outside the rounded medallion's top-left corner; caught immediately by the new `buffPickup.test.js` unit test and fixed by offsetting the sweep range to `4..24`. Also discovered `BulletViews.js` cached bullets by `id` without checking `view.team !== b.team`, which prevented L3 `orbitShield` reflected bullets from swapping off the red enemy sprite.
+- **Change made and why:** Offset `buffOrbFrame` sweep and added `promoteReflected()` in `BulletViews.js` so reflected shells switch cleanly to cyan energy projectiles in both solo and online play.

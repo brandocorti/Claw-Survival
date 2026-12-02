@@ -93,6 +93,11 @@ describe('status effects art and config', () => {
       for (const ch of new Set(rows.join('').replace(/\./g, ''))) {
         expect(EFFECT_ICON_COLORS[ch], `${id} '${ch}'`).toBeDefined();
       }
+      if (EFFECT_TYPES[id].kind === 'buff') {
+        for (const ch of ['P', 'V', 'Q', 'U', 'Z']) {
+          expect(rows.join(''), `buff ${id} must not use purple '${ch}'`).not.toContain(ch);
+        }
+      }
     }
   });
 

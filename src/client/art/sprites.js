@@ -100,27 +100,117 @@ const ORBIT_COCONUT = [
   '..DDDD..',
 ];
 
-/** Orbiting shell shield: cyan core with gold rim. */
-const ORBIT_SHIELD = [
-  '..YYYY..',
-  '.YCCCCY.',
-  'YCCWWCCY',
-  'YCCCCCCY',
-  'YCCCCCCY',
-  '.YCCCCY.',
-  '..YCCY..',
-  '...YY...',
+/** Orbiting shell shield: 2 frames ('normal' gold/cyan buckler, 'reflect' energized L3+ crest). */
+const ORBIT_SHIELD_FRAMES = [
+  {
+    name: 'normal',
+    rows: [
+      '..YGGGG...',
+      '.YWWCCGO..',
+      'YGICCCCBA.',
+      'YGCCCCCBA.',
+      'GGCCCCBBA.',
+      'OGCCCBBBA.',
+      '.OGCBBBA..',
+      '..OGBBA...',
+      '...OBA....',
+      '....A.....',
+    ],
+  },
+  {
+    name: 'reflect',
+    rows: [
+      '..WWGGG...',
+      '.WWIICCG..',
+      'WWIWWCCBA.',
+      'WIWWCCCBA.',
+      'GICCCWWBA.',
+      'OGCCWWBBA.',
+      '.OGCBBBA..',
+      '..OGBBA...',
+      '...OBA....',
+      '....A.....',
+    ],
+  },
 ];
 
-/** Bomb: dark iron with spark fuse. */
-const BOMB = [
-  '.....FY',
-  '....F..',
-  '..KKK..',
-  '.KWWKK.',
-  '.KKKKK.',
-  '.KKKKK.',
-  '..KKK..',
+/** Bomb: shaded iron sphere with brass collar and 2-frame sizzling spark fuse. */
+const BOMB_FRAMES = [
+  {
+    name: '0',
+    rows: [
+      '......WYW.',
+      '.....FYO..',
+      '....G.....',
+      '...KKM....',
+      '..IIMMMN..',
+      '.IWWMMMNN.',
+      '.IWMMMMNN.',
+      '.IMMMMMNN.',
+      '..MMMMNNN.',
+      '...NNNNN..',
+      '..........',
+    ],
+  },
+  {
+    name: '1',
+    rows: [
+      '.....Y.F..',
+      '......WYF.',
+      '....O.....',
+      '...KKM....',
+      '..IIMMMN..',
+      '.IWWMMMNN.',
+      '.IWMMMMNN.',
+      '.IMMMMMNN.',
+      '..MMMMNNN.',
+      '...NNNNN..',
+      '..........',
+    ],
+  },
+];
+
+/** Reflected enemy bullet: luminous cyan-white star-rimmed energy shell. */
+const REFLECTED_BULLET = [
+  '..II..',
+  '.IWWC.',
+  'IWWWWC',
+  'CWWWWB',
+  '.CWWB.',
+  '..BB..',
+];
+
+/** Volcanic boulder for volcano hazards: dark basalt with glowing magma cracks. */
+const LAVA_ROCK = [
+  '...KKKKKK...',
+  '.KKMMMMMMKK.',
+  'KKMFYMMKKFMK',
+  'KMFYMMKMMYFK',
+  'KMMKKKKMMFFK',
+  'KMKFYFKKKKMK',
+  'KMKFFMMKKMMK',
+  'KKMKKMFYMMKK',
+  '.KKMKFYFMKK.',
+  '..KKKKKKKK..',
+  '...KKKKKK...',
+  '....KKKK....',
+];
+
+/** Dark basalt monolith pillar for Gulag Pit cover tiles. */
+const GULAG_ROCK = [
+  '....LLLLLL....',
+  '..LLLLMMMMMM..',
+  '.LLMMMMDDMMMM.',
+  'LLMMDDDDDDDDMM',
+  'LMMDDKKKKKKDDM',
+  'MMDDKKDDDDKKDM',
+  'MDDDKKKKKKDDDM',
+  'DDDDKKKKKKKKDD',
+  'DDKKKKKKKKKKDD',
+  'KKKKKKKKKKKKKK',
+  '.KKKKKKKKKKKK.',
+  '..KKKKKKKKKK..',
+  '...KKKKKKKK...',
 ];
 
 /** Coin, spinning: 4 frames. */
@@ -166,25 +256,105 @@ const HEART = [
   '...A...',
 ];
 
-/** Swooping purple-tinted seagull for the seagullSteal curse. */
-const SEAGULL = [
-  '.PP.....PP.',
-  'PPWP...PWPP',
-  '.PPPP.PPPP.',
-  '...PPPPP...',
-  '....PWP....',
-  '...VV.VV...',
+/** Swooping purple-tinted seagull for the seagullSteal curse (3 wing-flap frames). */
+const SEAGULL_FRAMES = [
+  {
+    name: '0',
+    rows: [
+      '.UU.........UU.',
+      'UQPP.......PPQU',
+      '.QPPV.....VPPQ.',
+      '..QPPPUQUPPPQ..',
+      '...VQPPWPPQV...',
+      '....VPPPPPV....',
+      '.....VVPVV.....',
+      '......V.V......',
+      '...............',
+      '...............',
+    ],
+  },
+  {
+    name: '1',
+    rows: [
+      '...............',
+      '...............',
+      '.UU.........UU.',
+      'UQPPP.UQUPPPQQU',
+      '.QPPPPPWPQPPPV.',
+      '...VVPPPPPVV...',
+      '.....VVPVV.....',
+      '......V.V......',
+      '...............',
+      '...............',
+    ],
+  },
+  {
+    name: '2',
+    rows: [
+      '...............',
+      '...............',
+      '.....UQUPP.....',
+      '....QPPWPPQ....',
+      '...VQPPPPPQV...',
+      '.UQPPVVPVVPPQU.',
+      'QPPPV.....VPPPQ',
+      'VVV.........VVV',
+      '...............',
+      '...............',
+    ],
+  },
 ];
 
-/** Small purple X/fizzle spark for the weaponJam curse. */
-const JAM_SPARK = [
-  'P.....P',
-  '.W...W.',
-  '..P.P..',
-  '...W...',
-  '..P.P..',
-  '.W...W.',
-  'P.....P',
+/** 3-frame animated purple arcane fizzle spark for the weaponJam curse. */
+const JAM_SPARK_FRAMES = [
+  {
+    name: '0',
+    rows: [
+      '...........',
+      '...........',
+      '..Q.....Q..',
+      '...W...W...',
+      '....QWQ....',
+      '...QWWWQ...',
+      '....QWQ....',
+      '...W...W...',
+      '..P.....P..',
+      '...........',
+      '...........',
+    ],
+  },
+  {
+    name: '1',
+    rows: [
+      '.U.......U.',
+      '..Q.....Q..',
+      '...W...W...',
+      '..Q.P.P.Q..',
+      '...PWWWP...',
+      '.WWPWWWPWW.',
+      '...PWWWP...',
+      '..P.P.P.P..',
+      '...W...W...',
+      '..V.....V..',
+      '.Z.......Z.',
+    ],
+  },
+  {
+    name: '2',
+    rows: [
+      'U.........U',
+      '.P.......P.',
+      '....U.U....',
+      '..V.....V..',
+      '....P.P....',
+      '..U.....U..',
+      '....P.P....',
+      '..V.....V..',
+      '....V.V....',
+      '.Z.......Z.',
+      'Z.........Z',
+    ],
+  },
 ];
 
 /**
@@ -229,21 +399,48 @@ export function createSprites(scene) {
     'orbitCoconut',
     outlined(ORBIT_COCONUT, { G: '#8fd14a', L: '#dcf7a0', D: P.jungleLight }),
   );
-  createTextureFromGrid(
+  createSpritesheet(
     scene,
     'orbitShield',
-    outlined(ORBIT_SHIELD, { Y: P.shotRim, C: P.xpBar, W: P.white }),
+    ORBIT_SHIELD_FRAMES.map((f) => ({
+      name: f.name,
+      grid: outlined(f.rows, { Y: '#fff7c2', G: '#ffd23a', O: '#f09a24', A: '#a85c12', W: P.white, I: '#aef6ff', C: P.xpBar, B: '#1f9fd0' }),
+    })),
   );
-  createTextureFromGrid(
+  createSpritesheet(
     scene,
     'bomb',
-    outlined(BOMB, { K: P.rockDeep, W: P.white, F: P.explosion, Y: P.shotCore }),
+    BOMB_FRAMES.map((f) => ({
+      name: f.name,
+      grid: outlined(f.rows, { I: '#a8b2c2', K: '#666e7d', M: '#454c59', N: '#262b36', W: P.white, F: P.explosion, Y: P.shotCore, O: '#f09a24', G: '#ffd23a' }),
+    })),
   );
-  createTextureFromGrid(scene, 'shieldAura', ringGrid(10, P.xpBar));
+  createSpritesheet(
+    scene,
+    'shieldAura',
+    [0, 1, 2, 3].map((f) => ({ name: String(f), grid: shieldAuraGrid(12, f) })),
+  );
+  createTextureFromGrid(scene, 'reflectedBullet', outlined(REFLECTED_BULLET, { W: P.white, I: '#aef6ff', C: P.xpBar, B: '#1f9fd0' }));
+  createTextureFromGrid(scene, 'lavaRock', outlined(LAVA_ROCK, { K: '#2b2220', M: '#4a3a36', F: '#ff5a1f', Y: '#ffd23a' }));
+  createTextureFromGrid(scene, 'gulagRock', outlined(GULAG_ROCK, { L: '#6c748a', M: '#505669', D: '#383d4d', K: '#232733' }));
   createTextureFromGrid(scene, 'px', gridFromStrings(['WW', 'WW'], { W: P.white }));
   createTextureFromGrid(scene, 'ring', ringGrid(16, P.white));
-  createTextureFromGrid(scene, 'seagull', outlined(SEAGULL, { P: P.curse, V: P.curseDark, W: P.white }));
-  createTextureFromGrid(scene, 'jamSpark', gridFromStrings(JAM_SPARK, { P: P.curse, W: P.white }));
+  createSpritesheet(
+    scene,
+    'seagull',
+    SEAGULL_FRAMES.map((f) => ({
+      name: f.name,
+      grid: outlined(f.rows, { U: '#e6c2ff', Q: '#c278ff', P: P.curse, V: P.curseDark, W: P.white }),
+    })),
+  );
+  createSpritesheet(
+    scene,
+    'jamSpark',
+    JAM_SPARK_FRAMES.map((f) => ({
+      name: f.name,
+      grid: gridFromStrings(f.rows, { U: '#e6c2ff', Q: '#c278ff', P: P.curse, V: P.curseDark, Z: '#340e5c', W: P.white }),
+    })),
+  );
 
   for (const [value, gem] of Object.entries(GEMS)) {
     createTextureFromGrid(scene, `gem${value}`, outlined(gem.rows, gem.colors));
@@ -295,6 +492,36 @@ function ringGrid(radius, color) {
     Array.from({ length: size }, (_, x) => {
       const d = Math.hypot(x - radius, y - radius);
       return d <= radius && d > radius - 2 ? color : null;
+    }),
+  );
+}
+
+/** 4-frame crystalline cyan forcefield bubble for invulnerability / totalShield. */
+function shieldAuraGrid(radius, frame) {
+  const size = radius * 2 + 1;
+  const phase = (frame / 4) * Math.PI * 2;
+  const g1x = Math.round(radius + Math.cos(phase) * (radius - 1));
+  const g1y = Math.round(radius + Math.sin(phase) * (radius - 1));
+  const g2x = Math.round(radius + Math.cos(phase + Math.PI) * (radius - 1));
+  const g2y = Math.round(radius + Math.sin(phase + Math.PI) * (radius - 1));
+
+  return Array.from({ length: size }, (_, y) =>
+    Array.from({ length: size }, (_, x) => {
+      const d = Math.hypot(x - radius, y - radius);
+      if ((Math.abs(x - g1x) <= 1 && Math.abs(y - g1y) <= 1 && d <= radius + 0.5)
+        || (x === g2x && y === g2y)) {
+        return P.white;
+      }
+      if (d <= radius && d > radius - 1.5) {
+        return x < radius && y < radius ? '#aef6ff' : P.xpBar;
+      }
+      if (d <= radius - 1.5 && d > radius - 3.2) {
+        return 'rgba(77,225,255,0.28)';
+      }
+      if (d <= radius - 3.2) {
+        return 'rgba(77,225,255,0.10)';
+      }
+      return null;
     }),
   );
 }

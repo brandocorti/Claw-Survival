@@ -31,18 +31,21 @@ export function readDevOptions(baseConfig, search) {
   const startRound = Math.max(1, Math.min(config.rounds.count, Number(params.get('round')) || 1));
   const startCards = Math.max(0, Math.min(40, Number(params.get('cards')) || 0));
   const seed = Number(params.get('seed')) || Math.floor(Math.random() * 1e9);
+  const arenaParam = params.get('arena');
+  const arena = arenaParam === 'gulag' || arenaParam === 'pvp' ? arenaParam : 'beach';
   return {
     config,
     startRound,
     startCards,
     startAtBoss: params.has('boss'),
     spawnStartPickup: params.has('pickup'),
+    arena,
     seed,
   };
 }
 
 /** Solo-only options: any of these in the URL skips the menu and starts solo, as before. */
-const SOLO_SHORTCUTS = ['solo', 'round', 'boss', 'tough', 'cards', 'pickup'];
+const SOLO_SHORTCUTS = ['solo', 'round', 'boss', 'tough', 'cards', 'pickup', 'arena'];
 
 /**
  * @param {string} search - window.location.search

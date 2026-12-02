@@ -45,6 +45,7 @@ export class EffectsSystem {
     this.healSparks = burst(['#5dff8a', P.white]);
     this.shieldSparks = burst([P.xpBar, P.white]);
     this.curseSparks = burst([P.curse, '#5e1da6', P.white]);
+    this.lavaSparks = burst(['#fff7c2', '#ff8a2a', '#ff3d4a', '#3a2824'], { speed: { min: 40, max: 120 }, lifespan: { min: 220, max: 460 }, gravityY: 180 });
     this.fire = burst([P.explosion, P.shotRim, P.shotCore], { speed: { min: 40, max: 140 }, lifespan: { min: 200, max: 450 } });
     this.debris = Object.fromEntries(
       Object.entries(DEBRIS).map(([type, colors]) => [
@@ -152,7 +153,9 @@ export class EffectsSystem {
           this.shake(260, 0.005);
           break;
         case 'volcanoRockImpact':
+          this.lavaSparks.explode(14, e.x, e.y - 4);
           this.rubble.explode(10, e.x, e.y);
+          this.shockwave(e.x, e.y, e.radius, P.enemyShot);
           this.shake(110, 0.004);
           break;
         case 'weaponJammed':
@@ -160,6 +163,7 @@ export class EffectsSystem {
           this.curseSparks.explode(4, e.x, e.y - this.shotHeight);
           break;
         case 'playerTeleported':
+          this.teleportRift(e.fromX, e.fromY, e.x, e.y);
           this.curseSparks.explode(10, e.fromX, e.fromY - 6);
           this.curseSparks.explode(10, e.x, e.y - 6);
           break;
@@ -210,10 +214,10 @@ export class EffectsSystem {
   }
 
   /** Expanding ring that shows exactly how far an explosion reaches. */
-  shockwave(x, y, radius) {
+  shockwave(x, y, radius, color = P.explosion) {
     const ring = this.rings.pop() ?? this.scene.add.image(0, 0, 'ring').setDepth(DEPTH.FX);
     ring.setPosition(Math.round(x), Math.round(y)).setVisible(true).setAlpha(1).setScale(0.2)
-      .setTint(hexToInt(P.explosion));
+      .setTint(hexToInt(color));
     this.scene.tweens.add({
       targets: ring,
       scale: radius / 16,
@@ -227,30 +231,93 @@ export class EffectsSystem {
     });
   }
 
-  /** Brief purple fizzle spark at the weapon when a shot jams. */
+  /** Animated 3-frame purple fizzle spark at the weapon when a shot jams. */
   weaponJamSpark(x, y) {
-    const img = this.scene.add.image(Math.round(x), Math.round(y), 'jamSpark').setDepth(DEPTH.FX + 1);
+    const img = this.scene.add.sprite(Math.round(x), Math.round(y), 'jamSpark', '0').setDepth(DEPTH.FX + 1);
+    this.scene.time.delayedCall(70, () => img.scene && img.setFrame('1'));
+    this.scene.time.delayedCall(140, () => img.scene && img.setFrame('2'));
     this.scene.tweens.add({
       targets: img,
       alpha: 0,
-      scale: 1.4,
-      duration: 220,
+      scale: 1.35,
+      duration: 230,
       ease: 'Quad.Out',
       onComplete: () => img.destroy(),
     });
   }
 
-  /** Swooping purple seagull across the cursed player when stealing XP. */
+  /** Purple arcane departure/arrival rift rings and jagged connecting bolt on randomTeleport. */
+  teleportRift(fromX, fromY, toX, toY) {
+    const outRing = this.rings.pop() ?? this.scene.add.image(0, 0, 'ring').setDepth(DEPTH.FX + 1);
+    outRing.setPosition(Math.round(fromX), Math.round(fromY) - 4).setVisible(true).setAlpha(0.95).setScale(1.0).setTint(hexToInt(P.curse));
+    this.scene.tweens.add({
+      targets: outRing,
+      scale: 0.15,
+      alpha: 0,
+      duration: 240,
+      ease: 'Quad.In',
+      onComplete: () => {
+        outRing.setVisible(false);
+        this.rings.push(outRing);
+      },
+    });
+
+    const inRing = this.rings.pop() ?? this.scene.add.image(0, 0, 'ring').setDepth(DEPTH.FX + 1);
+    inRing.setPosition(Math.round(toX), Math.round(toY) - 4).setVisible(true).setAlpha(1).setScale(0.2).setTint(0xe6c2ff);
+    this.scene.tweens.add({
+      targets: inRing,
+      scale: 1.3,
+      alpha: 0,
+      duration: 280,
+      ease: 'Quad.Out',
+      onComplete: () => {
+        inRing.setVisible(false);
+        this.rings.push(inRing);
+      },
+    });
+
+    const bolt = this.scene.add.graphics().setDepth(DEPTH.FX + 1);
+    bolt.lineStyle(1.5, hexToInt(P.curse), 0.9);
+    const steps = 6;
+    bolt.beginPath();
+    bolt.moveTo(Math.round(fromX), Math.round(fromY) - 6);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const jx = (i % 2 === 0 ? 1 : -1) * 6;
+      const jy = (i % 2 === 0 ? -1 : 1) * 4;
+      bolt.lineTo(Math.round(fromX + (toX - fromX) * t + jx), Math.round(fromY + (toY - fromY) * t - 6 + jy));
+    }
+    bolt.lineTo(Math.round(toX), Math.round(toY) - 6);
+    bolt.strokePath();
+    this.scene.tweens.add({
+      targets: bolt,
+      alpha: 0,
+      duration: 220,
+      onComplete: () => bolt.destroy(),
+    });
+  }
+
+  /** Swooping 3-frame wing-flapping purple seagull across the cursed player when stealing XP. */
   seagullSwoop(x, y) {
     const baseY = Math.round(y - 8);
-    const gull = this.scene.add.image(Math.round(x - 22), baseY - 12, 'seagull').setDepth(DEPTH.FX + 1);
+    const gull = this.scene.add.sprite(Math.round(x - 24), baseY - 14, 'seagull', '0').setDepth(DEPTH.FX + 1);
+    const flap = this.scene.time.addEvent({
+      delay: 75,
+      repeat: 5,
+      callback: () => {
+        if (gull.scene) gull.setFrame(String((Number(gull.frame.name) + 1) % 3));
+      },
+    });
     this.scene.tweens.chain({
       targets: gull,
       tweens: [
         { x: Math.round(x), y: baseY, duration: 180, ease: 'Quad.In' },
-        { x: Math.round(x + 24), y: baseY - 14, alpha: 0, duration: 220, ease: 'Quad.Out' },
+        { x: Math.round(x + 26), y: baseY - 15, alpha: 0, duration: 240, ease: 'Quad.Out' },
       ],
-      onComplete: () => gull.destroy(),
+      onComplete: () => {
+        flap.remove(false);
+        gull.destroy();
+      },
     });
   }
 }

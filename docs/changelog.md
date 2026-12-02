@@ -6,6 +6,17 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-12-02 — Graphics & Art Team pass: upgraded icons, animated buff pickups, Gulag Pit & Sunset PvP environments, VFX polish — commit (pending)
+- **Type:** assets, feature (visual)
+- **What changed:**
+  - **Icons & card art:** Upgraded all 15 11×11 icons in `effectArt.js` (6 timed buffs + 9 curses) and `orbitShield` / `bombCannon` in `cardArt.js` to M1–M4 shaded pixel art with top-left specular highlights, keeping purple strictly reserved for curses.
+  - **Animated buff pickups & gameplay sprites:** Added `buffPickupArt.js` (8-frame shimmering golden medallion, ground glow, and twinkle) and upgraded `BuffPickupViews.js` to match `heartPickupArt.js`; upgraded `sprites.js` with multi-frame `orbitShield`, `bomb`, 4-frame `shieldAura`, 3-frame `seagull`, 3-frame `jamSpark`, `lavaRock`, `reflectedBullet`, and `gulagRock`.
+  - **Distinct Gulag & Final PvP environments:** Added `gfx/gulagPit.js` (dark basalt flagstones, 3/4 dungeon walls, central iron ember grate, flickering north-wall torches) and `gfx/pvpBeach.js` (golden-crimson sunset beach, open north horizon bay, and animated bobbing Rescue Ship with searchlight beacon), wired through `MapView.js`, `lighting.js`, `Minimap.js`, and `?arena=gulag|pvp` dev shortcuts in `devOptions.js`.
+  - **VFX & curse overlay polish:** Upgraded `AbilityViews.js` (expanding volcano danger telegraph + falling `lavaRock` ember trail, parabolic bomb fuse spark/smoke trail, L3+ reflected shell glow + parry rings), fixed `BulletViews.js` so reflected enemy bullets swap in-place to `reflectedBullet` + cyan glow/trail, added persistent `lavaCrater` decals in `juice.js`, upgraded `EffectsSystem.js` (lava sparks, animated gull/jam, teleport rift bolt), and enhanced `CurseOverlay.js` + `PlayerView.js` (drifting `fogOfWar` mist layers, corner `invertControls` chevrons + overhead icon, `inputDelay` edge pulse + lag-echo afterimage, and `randomTeleport` warp flash).
+- **Modules/files touched:** `src/client/art/{buffPickupArt,cardArt,effectArt,sprites}.js`, `src/client/entities/{AbilityViews,BuffPickupViews,BulletViews,MapView,PlayerView}.js`, `src/client/gfx/{gulagPit,pvpBeach,juice,lighting}.js`, `src/client/systems/EffectsSystem.js`, `src/client/ui/{CurseOverlay,Minimap}.js`, `src/client/scenes/{BootScene,GameScene}.js`, `src/client/devOptions.js`, `src/shared/config.js`, `tests/unit/art/{art,buffPickup}.test.js`.
+- **Evidence:** `npm run smoke` passed all 43 test files (367 tests) and Vite production build (`dist/` built in 3.55s).
+- **Prompt log:** [Graphics & Art Team pass](prompt-log.md#assets--visuals-graphics--art-team-pass--2026-12-02).
+
 ### 2026-12-02 — Milestones 6, 7 & 8: Curses & sabotage, Gulag comeback, and Final PvP — commit eeaac5e
 - **Type:** feature
 - **What changed:**

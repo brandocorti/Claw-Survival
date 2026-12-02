@@ -49,6 +49,17 @@ export const CONFIG = {
       twinkleEverySeconds: 1.1,
       twinkleSeconds: 0.3,
     },
+    /** Timed buff pickups on the ground: shimmer, float, glow, and twinkle like hearts. */
+    buffPickup: {
+      shimmerFps: 8,
+      bobPixels: 2,
+      bobPerSecond: 0.75,
+      glowAlphaMin: 0.5,
+      glowAlphaMax: 0.9,
+      glowPulsePerSecond: 1.3,
+      twinkleEverySeconds: 1.0,
+      twinkleSeconds: 0.3,
+    },
   },
 
   camera: {
