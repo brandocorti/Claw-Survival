@@ -17,6 +17,7 @@ import { ARENA_IDS } from '../content/arenas/index.js';
 const POS = 10; // tenths of a pixel
 const MS = 1000;
 const ANGLE = 100; // hundredths of a radian
+const DIR = 1000; // unit vectors, in thousandths
 /** Hit flashes and blinks only look at recent hits; older ones are sent as this age (ms). */
 const MAX_HIT_AGE_MS = 5000;
 
@@ -72,6 +73,9 @@ export function encodeSnapshot(world, events, serverTime = world.time, arenaId =
       // The salesman (shared/sim/systems/shop.js): what the shop panel needs.
       p.coins, p.rollsBought, p.rollRound, p.rollsThisRound, p.lastRoll,
       (p.effects ?? []).map((ef) => [effectIds.indexOf(ef.id), EFFECT_KINDS.indexOf(ef.kind), q(ef.remaining, MS), q(ef.duration, MS)]),
+      // Client-side prediction of the own player's movement (shared/sim/systems/movement.js).
+      q(p.rollCooldown, MS), q(p.rollDirX, DIR), q(p.rollDirY, DIR), q(p.stats?.moveSpeed ?? 0, POS),
+      p.stats?.invertControls ? 1 : 0, p.stats?.inputDelayTicks ?? 0,
     ]),
     e: world.enemies.filter((e) => !e.dead).map((e) => [
       e.id, enemyTypes.indexOf(e.type), q(e.x, POS), q(e.y, POS),
@@ -89,6 +93,20 @@ export function encodeSnapshot(world, events, serverTime = world.time, arenaId =
     hz: (world.hazards ?? []).map((h) => [h.id, q(h.x, POS), q(h.y, POS), q(h.remaining, MS), q(h.duration, MS), q(h.radius, POS)]),
     v: events,
   };
+}
+
+/**
+ * Adds one client's input ack to an encoded snapshot (snapshots of shared arenas, the Gulag
+ * and the final PvP, are encoded once for everyone, so the ack is added per client).
+ * The client uses it to replay its predicted movement on top of the server's
+ * (client/network/Predictor.js).
+ * @param {object} data - from encodeSnapshot()
+ * @param {{ seq: number, tick: number } | null | undefined} ack - the last input message the
+ *   server got from this client, and the tick of the client's arena when it arrived
+ * @returns {object} `data` itself when there is no ack, else a shallow copy with it
+ */
+export function withAck(data, ack) {
+  return ack ? { ...data, ak: [ack.seq, ack.tick] } : data;
 }
 
 /**
@@ -113,18 +131,27 @@ export function decodeSnapshot(data, config) {
     time: data.s / MS,
     worldTime: time,
     tick: data.k,
+    ack: data.ak ? { seq: data.ak[0], tick: data.ak[1] } : null,
     match: { phase: PHASES[phase], round, elapsed: elapsed / MS },
     players: data.p.map(([id, x, y, aim, flags, health, maxHealth, level, xp, kills, pendingLevelUps,
       rollTime, invulnerableTime, hitAgeMs, abilities, cardChoice, cardOpenedAt, targetId,
-      coins, rollsBought, rollRound, rollsThisRound, lastRoll, effectsRaw]) => ({
+      coins, rollsBought, rollRound, rollsThisRound, lastRoll, effectsRaw,
+      rollCooldown, rollDirX, rollDirY, moveSpeed, invertControls, inputDelayTicks]) => ({
       id, ...pos(x, y), aim: aim / ANGLE,
       alive: Boolean(flags & P_ALIVE), moving: Boolean(flags & P_MOVING), rolling: Boolean(flags & P_ROLLING),
-      rollDirX: flags & P_ROLL_LEFT ? -1 : 1,
+      rollDirX: rollDirX === undefined ? (flags & P_ROLL_LEFT ? -1 : 1) : rollDirX / DIR,
+      rollDirY: (rollDirY ?? 0) / DIR,
+      rollCooldown: (rollCooldown ?? 0) / MS,
       health, maxHealth, level, xp, kills, pendingLevelUps,
       rollTime: rollTime / MS, invulnerableTime: invulnerableTime / MS, lastHitTime: time - hitAgeMs / MS,
       abilities, cardChoice, cardOpenedAt: cardOpenedAt / MS, targetId,
       shopOpen: Boolean(flags & P_SHOP_OPEN), coins, rollsBought, rollRound, rollsThisRound, lastRoll,
-      stats: { invulnerable: Boolean(flags & P_INVULNERABLE) },
+      stats: {
+        invulnerable: Boolean(flags & P_INVULNERABLE),
+        moveSpeed: (moveSpeed ?? 0) / POS,
+        invertControls: invertControls === 1,
+        inputDelayTicks: inputDelayTicks ?? 0,
+      },
       effects: (effectsRaw ?? []).map(([idIdx, kindIdx, remMs, durMs]) => ({
         id: effectIds[idIdx],
         kind: EFFECT_KINDS[kindIdx],

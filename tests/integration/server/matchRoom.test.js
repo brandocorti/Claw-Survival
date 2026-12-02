@@ -379,4 +379,47 @@ describe('online room', () => {
     }
     expect(snapshots.some((s) => s.arenaId === 'pvp' && s.players.length === 2)).toBe(true);
   });
+
+  it('acks each player own input, per client and only for the world it was made in (island, then PvP)', async () => {
+    const host = await connect((c) => c.create(ROOM_NAME, { name: 'Maria' }));
+    const guest = await connect((c) => c.joinById(host.roomId, { name: 'Leo' }));
+    await waitFor(host, (s) => s.players.size === 2);
+    const got = { host: [], guest: [] };
+    host.onMessage('arena', (data) => got.host.push(decodeSnapshot(data, CONFIG)));
+    guest.onMessage('arena', (data) => got.guest.push(decodeSnapshot(data, CONFIG)));
+    const until = async (check) => {
+      const start = Date.now();
+      while (!check()) {
+        if (Date.now() - start > 3000) throw new Error('timed out waiting for snapshots');
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    };
+    const move = { moveX: 1, moveY: 0, roll: false, interact: false, shop: null };
+    host.send('start');
+    await waitFor(host, (s) => s.phase === 'waves');
+
+    // On the islands: each client gets the ack of its own last message, about its own island.
+    host.send('input', { ...move, seq: 7 });
+    guest.send('input', { ...move, seq: 3 });
+    await until(() => got.host.some((s) => s.ack?.seq === 7) && got.guest.some((s) => s.ack?.seq === 3));
+    const islandAck = got.host.find((s) => s.ack?.seq === 7);
+    expect(islandAck.arenaId).toBe(`island:${host.sessionId}`);
+    expect(islandAck.ack.tick).toBeLessThanOrEqual(islandAck.tick);
+
+    // Both reach the final PvP: one shared world. The island acks must not be reused there.
+    const match = serverRoom(host.roomId).match;
+    for (const e of match.players) e.world.match.phase = 'won';
+    await until(() => got.host.some((s) => s.arenaId === 'pvp'));
+    const firstPvp = got.host.find((s) => s.arenaId === 'pvp');
+    expect(firstPvp.ack).toBe(null);
+
+    // A new message in PvP is acked to its sender only, against the PvP world's tick.
+    host.send('input', { ...move, seq: 8 });
+    guest.send('input', { ...move, seq: 4 });
+    await until(() => got.host.some((s) => s.arenaId === 'pvp' && s.ack?.seq === 8)
+      && got.guest.some((s) => s.arenaId === 'pvp' && s.ack?.seq === 4));
+    expect(got.host.some((s) => s.arenaId === 'pvp' && s.ack?.seq === 4)).toBe(false);
+    const pvpAck = got.host.find((s) => s.arenaId === 'pvp' && s.ack?.seq === 8);
+    expect(pvpAck.ack.tick).toBeLessThanOrEqual(pvpAck.tick);
+  });
 });

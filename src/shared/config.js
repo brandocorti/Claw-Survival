@@ -303,6 +303,22 @@ export const CONFIG = {
     reconnectGraceSeconds: 10,
     /** Arena snapshots per second sent to each client (the sim runs at sim.tickRate). */
     snapshotRate: 20,
+    /**
+     * Client-side prediction: your own player moves as soon as you press a key, and the
+     * server's position (one round trip later) corrects it (client/network/Predictor.js).
+     */
+    prediction: {
+      /** Turn it off to draw your own player from the snapshots, like everyone else. */
+      enabled: true,
+      /** Predicted ticks kept for replay; past this the prediction starts over from the server. */
+      maxHistoryTicks: 120,
+      /** How fast a small correction is blended in (per second; higher = snappier). */
+      correctionRate: 10,
+      /** A correction bigger than this (pixels) is applied at once instead of blended. */
+      snapDistance: 48,
+      /** The server may run this many more ticks of an input than we predicted (jitter) without a restart. */
+      maxTickSlip: 3,
+    },
     /** Once out, a player sees their own "washed out" screen this long, then starts watching the others. */
     spectateDelaySeconds: 2,
     /** When the watched player's run ends, their watchers see the end this long before moving on. */
