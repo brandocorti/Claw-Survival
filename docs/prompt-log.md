@@ -319,6 +319,23 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
 - **Problem found:** when multiple agents modify a shared codebase in parallel, simultaneous edits to central orchestrator files like `world.js`, `combat.js`, or `config.js` cause merge collisions and race conditions. Furthermore, client visual systems risk tightly coupling Phaser sprites with game state.
 - **Change made and why:** enforced a staged pipeline where authors wrote self-contained modules first, followed by single dedicated integrators (`sim-integrator`, `client-integrator`) who wired them into core loops. Used decoupled typed SimEvents and plain JSON data in `world` state, ensuring sim remains 100% pure JS and headless testable while completely isolating map/tileset files for the graphics team.
 
+### [Deployment] Set up GitHub Pages from the plan — 2026-11-25 — brandocorti, oscarcuevasm
+- **Goal:** put the game online, following `docs/deployment-plan.md` (written by oscarcuevasm, commit
+  `f444cd4`), working on the `deployment` branch he created and merging into `main` only at the end.
+- **Tool/model:** Claude Code (Sonnet 5.5) in VS Code.
+- **Prompt** (originally in Italian, translated): "Look at deployment-plan.md and tell me what there is to
+  do", then "On this branch we will do the whole deployment spec, so first we push to deployment and
+  merge later. Organise the code, get started, and tell me what I can do myself."
+- **Result:** the agent first only read the plan and compared it with the repo (no `base`, no workflow, no
+  README link). After the second prompt it added `base: './'`, created `.github/workflows/deploy.yml` and
+  ran `npm run smoke` (134 tests, build OK).
+- **Problem found:** the plan says to push to `main`, but the team wants to work on `deployment` first. The
+  workflow only triggers on `main`, so a push to `deployment` publishes nothing (this is intended). Also
+  the Pages setting can only be changed by the repo owner, so the agent cannot finish this alone.
+- **Change made and why:** kept the workflow trigger as in the plan instead of adding `deployment`, so a
+  half-finished branch can never overwrite the public site. The agent did not commit or push; that stays a
+  human step.
+
 ### [Naming] Rename the game and the repo to Claw Survival — 2026-11-27 — brandocorti
 - **Goal:** replace the placeholder title `[GAME TITLE]` and the repository name `GEN_AI` with the final name,
   everywhere.
@@ -513,6 +530,76 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
 - **Change made and why:** none needed in the code; the check is recorded because the rename prompt above hit the
   same risk on another branch.
 
+### [Art] Bigger, spinning heart pickups — 2026-12-02 — alvarofeher
+- **Goal:** make the hearts lying on the ground bigger, more visible and more attractive, in the game's pixel-art style.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompt (exact):** "make the hearts that are given bigger and more visible. make them spin horizontally and be
+  visible and attractive following the aesthetic of the game"
+- **Result:** the model read the existing art first (the coin's 4 hand-drawn spin frames, the 1-px dark outline,
+  the palette) and drew one new 13 x 11 heart with highlight, shine and shade. Instead of drawing every spin frame by
+  hand, it generates 8 frames in code by squeezing the heart's columns (like a coin turning), with a 3-px bar for the
+  edge-on view and a darker back face. It added a ground shadow, a pulsing glow and a twinkle, all tunable in
+  `config.display.heartPickup`. See the [changelog](changelog.md).
+- **Problem found:**
+  1. The first back face was the front mirrored, so the highlight jumped to the right side halfway through the turn.
+     The model saw it in its own printout of the frames: every sprite in the game is lit from the top left.
+  2. The first in-game screenshot showed the glow almost invisible on bright sand.
+- **Change made and why:** (1) the back keeps the front's lighting and only swaps to a darker palette without the
+  shine (the outline is symmetric, so nothing else changes); a test checks the highlight stays on the left.
+  (2) The glow was made stronger and slightly bigger, and checked again in a second capture.
+
+### [Art] Title art for the main menu — 2026-12-02 — alvarofeher
+- **Goal:** a generated title image for the main menu, in the game's pixel-art style.
+- **Tool/model:** image: Google Gemini (image generation). Integration: Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompt (image):** TODO (the Gemini prompt, and any earlier attempts).
+- **Prompt (integration, exact):** "i added to assets a new title png for the title of the main menu"
+- **Result:** Gemini delivered a 2064 x 512 **JPEG on a white background** (not a PNG, so no transparency). The model
+  wrote `tools/make-title.js` (ffmpeg plus a flood fill) to cut the background out, remove the JPEG's white fringe and
+  shrink the art to the 480 x 270 screen (384 x 95), then put it on the menu in place of the text title.
+- **Problem found:** (1) image generators often return a white or "fake transparent" background instead of a real
+  alpha channel; (2) a plain colour key would also have erased white details, so the fill starts from the border;
+  (3) the first cut-out left white patches where the background shows through enclosed gaps (inside a claw, between
+  leaves). The model listed the enclosed white areas, saw they were pure white while the coconut flesh is cream, and
+  also removed enclosed pure-white areas of 150 px or more.
+- **Change made and why:** next time, ask the generator for a transparent PNG (or a flat chroma-key colour such as
+  magenta) to skip the cut-out step; the script stays for regenerating the PNG when the art changes.
+
+### [UI] Clearer menu font — 2026-12-02 — alvarofeher
+- **Goal:** make the menu options easier to read.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompt (exact):** "make the font of the options more clear, add more pixels to each character"
+- **Result:** the model hand-wrote a second glyph table at 5x7 (the classic arcade size) next to the existing 3x5 one,
+  built both with the same outline code, and switched only the menu buttons to it, checking the longest label
+  ("< MUSIC VOLUME: 100 >") fits the 180-200 px buttons. Tests check every glyph's size, that both fonts have the same
+  characters, and that no two letters or digits are drawn the same.
+- **Problem found:** (1) the first test import failed in Node because the font module loads Phaser, which needs a
+  browser; the glyph tables moved to their own module. (2) The settings screenshot showed its first button over the
+  new title's slogan, a layout clash from the previous change that only a screenshot revealed.
+- **Change made and why:** the settings list moved down 6 px; the main and pause menus were already clear of it.
+
+### [UI] Title at full resolution — 2026-12-02 — alvarofeher
+- **Goal:** a sharper title on the main menu.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompts (exact), in order:**
+  1. "i added a new image of higher resolution" (the new file was the same 2064 x 512 art; the model measured it as
+     nearly identical, SSIM 0.98, and explained that the source was never the limit).
+  2. "make the title have more resolution. regenerate the image if needed"
+- **Result:** the model did not regenerate the art (no image tool in this session, and the source already had more
+  detail than the game could show). It found the real cap: the game renders at 480 x 270 and is enlarged by whole
+  numbers, so the title was shrunk to 384 x 95 first. It built a full-size transparent PNG with the existing script
+  and shows it as an `<img>` placed over the canvas at screen resolution, only on the menu.
+- **Problem found:** the request assumed the image was the bottleneck; checking the pipeline showed it was the
+  render resolution. A DOM image also falls outside canvas captures (F9 evidence), recorded as a known limit.
+- **Change made and why:** placement is a pure function with tests (zoom 1, zoom 3, centred), and the browser check
+  covered a window resize and leaving the menu.
+
+### [Gameplay & Verification] Milestones 7 & 8: Gulag comeback & Final PvP — 2026-12-02
+- **Goal:** implement and independently verify Milestones 7 (Gulag comeback system) and 8 (Final PvP arena and PvP combat symmetry) across shared simulation, Colyseus server, client rendering/HUD, and automated tests.
+- **Result:**
+  - Implemented `src/shared/sim/systems/gulag.js`, `GULAG_ARENA`, `PVP_ARENA`, multi-spawn `parseArena`, `world.pvp` combat symmetry across `combat.js`/`abilities.js`/`damage.js`/`bombCannon.js`/`orbitShield.js`/`thorns.js`/`lifesteal.js`, `match.js` Gulag and Final PvP phase transitions, integer-packed `arenaId`/`mapId`/`cutsceneLeft` snapshots, and `MatchRoom` + client HUD/scene/lighting integration.
+  - Added `tests/unit/sim/gulag.test.js` (6 tests) and `tests/unit/sim/pvp.test.js` (9 tests), updated `tests/unit/helpers/fixtures.js`, `tests/unit/sim/match.test.js`, `tests/unit/net/spectate.test.js`, `tests/unit/net/snapshot.test.js`, and `tests/integration/server/matchRoom.test.js`.
+  - Verified with `npm run smoke`: 38/38 test files passed (347/347 tests) and `vite build` succeeded in 3.54s.
+
 ## Model limitations met so far (and how we handled them)
 
 - **A wrong diagnosis, and a test that could not fail.** All players were dropped about 3 s after a match
@@ -570,10 +657,3 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
   filled in a motivation for the control change and a claim about playtesting that nobody had
   stated, and described a safety hook it had not checked. It reported this itself a few days
   later. Lesson: AI-written process documentation must be checked by the person it speaks for.
-
-### [Gameplay & Verification] Milestones 7 & 8: Gulag comeback & Final PvP — 2026-12-02
-- **Goal:** implement and independently verify Milestones 7 (Gulag comeback system) and 8 (Final PvP arena and PvP combat symmetry) across shared simulation, Colyseus server, client rendering/HUD, and automated tests.
-- **Result:**
-  - Implemented `src/shared/sim/systems/gulag.js`, `GULAG_ARENA`, `PVP_ARENA`, multi-spawn `parseArena`, `world.pvp` combat symmetry across `combat.js`/`abilities.js`/`damage.js`/`bombCannon.js`/`orbitShield.js`/`thorns.js`/`lifesteal.js`, `match.js` Gulag and Final PvP phase transitions, integer-packed `arenaId`/`mapId`/`cutsceneLeft` snapshots, and `MatchRoom` + client HUD/scene/lighting integration.
-  - Added `tests/unit/sim/gulag.test.js` (6 tests) and `tests/unit/sim/pvp.test.js` (9 tests), updated `tests/unit/helpers/fixtures.js`, `tests/unit/sim/match.test.js`, `tests/unit/net/spectate.test.js`, `tests/unit/net/snapshot.test.js`, and `tests/integration/server/matchRoom.test.js`.
-  - Verified with `npm run smoke`: 38/38 test files passed (347/347 tests) and `vite build` succeeded in 3.54s.

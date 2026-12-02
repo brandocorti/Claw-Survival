@@ -8,7 +8,13 @@ import { createEffectTextures } from '../art/effectArt.js';
 import { createTileset } from '../art/tileArt.js';
 import { createPixelFont } from '../art/pixelFont.js';
 import { createHitTextTexture } from '../art/hitText.js';
+import { createHeartPickupTextures } from '../art/heartPickupArt.js';
 import { preloadBossIntro } from '../ui/BossIntroCutscene.js';
+// Title art for the main menu (assets/title/README.md: how it was made).
+import menuTitleUrl from '../../../assets/title/claw-survival-title.png?url';
+
+/** Texture key of the main menu's title image. */
+export const MENU_TITLE_KEY = 'menuTitle';
 
 export const TILESET_KEY = 'tiles';
 
@@ -36,6 +42,7 @@ export class BootScene extends Phaser.Scene {
 
   preload() {
     preloadBossIntro(this);
+    this.load.image(MENU_TITLE_KEY, menuTitleUrl);
   }
 
   create() {
@@ -45,6 +52,7 @@ export class BootScene extends Phaser.Scene {
     createTileset(this, TILESET_KEY, CONFIG.display.tileSize);
     createPixelFont(this);
     createHitTextTexture(this);
+    createHeartPickupTextures(this);
     this.scene.start(firstScene(window.location.search));
   }
 }

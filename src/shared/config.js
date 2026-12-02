@@ -18,6 +18,8 @@ export const CONFIG = {
     width: 480,
     height: 270,
     tileSize: 16,
+    /** Vertical centre of the main menu's title image (assets/title/), above the menu buttons. */
+    menuTitleY: 56,
     /** Comic "HIT!" word that pops up next to a player who takes damage. */
     hitText: {
       /** Offset from the player's feet, in pixels (right and up). */
@@ -31,6 +33,21 @@ export const CONFIG = {
       rise: 8,
       /** Random tilt, up to this many degrees either way. */
       maxTiltDegrees: 10,
+    },
+    /** Heart pickup on the ground: spins like a coin, glows and twinkles so it stands out. */
+    heartPickup: {
+      /** Spin animation speed, frames per second (8 frames = one full turn). */
+      spinFps: 10,
+      /** Floats up and down by this many pixels, this many times per second. */
+      bobPixels: 2,
+      bobPerSecond: 0.7,
+      /** The glow under it pulses between these opacities, this many times per second. */
+      glowAlphaMin: 0.6,
+      glowAlphaMax: 1,
+      glowPulsePerSecond: 1.2,
+      /** A twinkle appears next to it once every this many seconds, for twinkleSeconds. */
+      twinkleEverySeconds: 1.1,
+      twinkleSeconds: 0.3,
     },
   },
 
