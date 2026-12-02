@@ -1,60 +1,36 @@
-// Tiny 3x5 pixel font with a dark outline, generated in code so text stays crisp
-// at 480x270. Uppercase only: addPixelText() converts text for you.
+// Pixel fonts with a dark outline, generated in code so text stays crisp at 480x270:
+// a tiny 3x5 one (HUD, small labels) and a larger 5x7 one (menu buttons), with the same
+// characters. Uppercase only: addPixelText() converts text for you.
 import * as Phaser from 'phaser';
 import { PALETTE as P } from './palette.js';
+import { GLYPHS, GLYPHS_LARGE } from './fontGlyphs.js';
 
 export const PIXEL_FONT = 'pixelfont';
+export const PIXEL_FONT_LARGE = 'pixelfontLarge';
 
-const GLYPHS = {
-  A: ['.#.', '#.#', '###', '#.#', '#.#'], B: ['##.', '#.#', '##.', '#.#', '##.'],
-  C: ['.##', '#..', '#..', '#..', '.##'], D: ['##.', '#.#', '#.#', '#.#', '##.'],
-  E: ['###', '#..', '##.', '#..', '###'], F: ['###', '#..', '##.', '#..', '#..'],
-  G: ['.##', '#..', '#.#', '#.#', '.##'], H: ['#.#', '#.#', '###', '#.#', '#.#'],
-  I: ['###', '.#.', '.#.', '.#.', '###'], J: ['..#', '..#', '..#', '#.#', '.#.'],
-  K: ['#.#', '#.#', '##.', '#.#', '#.#'], L: ['#..', '#..', '#..', '#..', '###'],
-  M: ['#.#', '###', '###', '#.#', '#.#'], N: ['##.', '#.#', '#.#', '#.#', '#.#'],
-  O: ['.#.', '#.#', '#.#', '#.#', '.#.'], P: ['##.', '#.#', '##.', '#..', '#..'],
-  Q: ['.#.', '#.#', '#.#', '##.', '.##'], R: ['##.', '#.#', '##.', '#.#', '#.#'],
-  S: ['.##', '#..', '.#.', '..#', '##.'], T: ['###', '.#.', '.#.', '.#.', '.#.'],
-  U: ['#.#', '#.#', '#.#', '#.#', '###'], V: ['#.#', '#.#', '#.#', '#.#', '.#.'],
-  W: ['#.#', '#.#', '###', '###', '#.#'], X: ['#.#', '#.#', '.#.', '#.#', '#.#'],
-  Y: ['#.#', '#.#', '.#.', '.#.', '.#.'], Z: ['###', '..#', '.#.', '#..', '###'],
-  0: ['###', '#.#', '#.#', '#.#', '###'], 1: ['.#.', '##.', '.#.', '.#.', '###'],
-  2: ['##.', '..#', '.#.', '#..', '###'], 3: ['##.', '..#', '.#.', '..#', '##.'],
-  4: ['#.#', '#.#', '###', '..#', '..#'], 5: ['###', '#..', '##.', '..#', '##.'],
-  6: ['.##', '#..', '###', '#.#', '###'], 7: ['###', '..#', '.#.', '.#.', '.#.'],
-  8: ['###', '#.#', '###', '#.#', '###'], 9: ['###', '#.#', '###', '..#', '##.'],
-  ' ': ['...', '...', '...', '...', '...'], '.': ['...', '...', '...', '...', '.#.'],
-  ',': ['...', '...', '...', '.#.', '#..'], ':': ['...', '.#.', '...', '.#.', '...'],
-  '!': ['.#.', '.#.', '.#.', '...', '.#.'], '?': ['##.', '..#', '.#.', '...', '.#.'],
-  '-': ['...', '...', '###', '...', '...'], '+': ['...', '.#.', '###', '.#.', '...'],
-  '/': ['..#', '..#', '.#.', '#..', '#..'], "'": ['.#.', '.#.', '...', '...', '...'],
-  '(': ['.#.', '#..', '#..', '#..', '.#.'], ')': ['.#.', '..#', '..#', '..#', '.#.'],
-  '[': ['##.', '#..', '#..', '#..', '##.'], ']': ['.##', '..#', '..#', '..#', '.##'],
-  '%': ['#.#', '..#', '.#.', '#..', '#.#'], '=': ['...', '###', '...', '###', '...'],
-  '<': ['..#', '.#.', '#..', '.#.', '..#'], '>': ['#..', '.#.', '..#', '.#.', '#..'],
-  $: ['.##', '##.', '.#.', '.##', '##.'],
-  '*': ['#.#', '.#.', '#.#', '...', '...'],
-};
-
-const CELL_W = 5; // 3 px glyph + 1 px outline each side
-const CELL_H = 7;
 const PER_ROW = 16;
 
 /**
- * Builds the font texture and registers it as a bitmap font. Call once, in BootScene.
+ * Draws a glyph table (white glyphs, 1 px dark outline) and registers it as a bitmap font.
+ * Each cell is the glyph plus 1 px of outline on every side.
  * @param {Phaser.Scene} scene
+ * @param {string} key
+ * @param {Record<string, string[]>} glyphs - rows of '#' and '.'
  */
-export function createPixelFont(scene) {
-  const chars = Object.keys(GLYPHS).join('');
+function buildFont(scene, key, glyphs) {
+  const chars = Object.keys(glyphs).join('');
+  const glyphW = glyphs.A[0].length;
+  const glyphH = glyphs.A.length;
+  const cellW = glyphW + 2;
+  const cellH = glyphH + 2;
   const rows = Math.ceil(chars.length / PER_ROW);
-  const tex = scene.textures.createCanvas(PIXEL_FONT, CELL_W * PER_ROW, CELL_H * rows);
+  const tex = scene.textures.createCanvas(key, cellW * PER_ROW, cellH * rows);
   const ctx = tex.getContext();
 
   [...chars].forEach((ch, i) => {
-    const ox = (i % PER_ROW) * CELL_W;
-    const oy = Math.floor(i / PER_ROW) * CELL_H;
-    const glyph = GLYPHS[ch];
+    const ox = (i % PER_ROW) * cellW;
+    const oy = Math.floor(i / PER_ROW) * cellH;
+    const glyph = glyphs[ch];
     // outline pass, then the white glyph on top
     ctx.fillStyle = P.outline;
     glyph.forEach((row, y) => [...row].forEach((c, x) => {
@@ -68,16 +44,25 @@ export function createPixelFont(scene) {
   tex.refresh();
 
   const fontData = Phaser.GameObjects.RetroFont.Parse(scene, {
-    image: PIXEL_FONT,
-    width: CELL_W,
-    height: CELL_H,
+    image: key,
+    width: cellW,
+    height: cellH,
     chars,
     charsPerRow: PER_ROW,
     spacing: { x: 0, y: 0 },
     offset: { x: 0, y: 0 },
     lineSpacing: 1,
   });
-  scene.cache.bitmapFont.add(PIXEL_FONT, fontData);
+  scene.cache.bitmapFont.add(key, fontData);
+}
+
+/**
+ * Builds both fonts' textures and registers them as bitmap fonts. Call once, in BootScene.
+ * @param {Phaser.Scene} scene
+ */
+export function createPixelFont(scene) {
+  buildFont(scene, PIXEL_FONT, GLYPHS);
+  buildFont(scene, PIXEL_FONT_LARGE, GLYPHS_LARGE);
 }
 
 /**
@@ -86,9 +71,10 @@ export function createPixelFont(scene) {
  * @param {number} x
  * @param {number} y
  * @param {string} text
+ * @param {{ large?: boolean }} [options] - large: the 5x7 font (menu buttons) instead of the 3x5 one
  */
-export function addPixelText(scene, x, y, text) {
-  return scene.add.bitmapText(x, y, PIXEL_FONT, toPixelText(text)).setLetterSpacing(-1);
+export function addPixelText(scene, x, y, text, { large = false } = {}) {
+  return scene.add.bitmapText(x, y, large ? PIXEL_FONT_LARGE : PIXEL_FONT, toPixelText(text)).setLetterSpacing(-1);
 }
 
 /**

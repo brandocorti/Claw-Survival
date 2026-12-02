@@ -10,7 +10,10 @@ import { addPixelText } from '../art/pixelFont.js';
 import { PALETTE as P, hexToInt } from '../art/palette.js';
 import { DEPTH } from '../systems/depth.js';
 import { music } from '../audio/MusicPlayer.js';
-import { TILESET_KEY } from './BootScene.js';
+import { TILESET_KEY, MENU_TITLE_KEY } from './BootScene.js';
+import { TitleOverlay } from '../ui/TitleOverlay.js';
+// The title at full resolution, laid over the canvas (ui/TitleOverlay.js); assets/title/README.md.
+import titleHdUrl from '../../../assets/title/claw-survival-title-hd.png?url';
 
 const HELP = [
   'WASD OR ARROWS   MOVE',
@@ -34,8 +37,20 @@ export class MenuScene extends Phaser.Scene {
     this.mapView = new MapView(this, this.map, TILESET_KEY);
     const fixed = (obj) => obj.setScrollFactor(0).setDepth(DEPTH.MENU);
     fixed(this.add.rectangle(0, 0, width, height, 0x0d0a08, 0.45).setOrigin(0));
-    fixed(addPixelText(this, width / 2, 52, 'Claw Survival').setOrigin(0.5).setScale(4)).setTint(hexToInt(P.shotRim));
-    fixed(addPixelText(this, width / 2, 78, 'ONE ISLAND. ONE SEAT ON THE BOAT.').setOrigin(0.5));
+    if (this.textures.exists(MENU_TITLE_KEY)) {
+      // The generated title art already carries the slogan. The canvas copy is small (the game is
+      // 480x270); a full-resolution copy goes over it and hides it once loaded.
+      const title = fixed(this.add.image(width / 2, CONFIG.display.menuTitleY, MENU_TITLE_KEY).setOrigin(0.5));
+      this.titleOverlay = new TitleOverlay(this, {
+        url: titleHdUrl,
+        box: { x: title.x, y: title.y, width: title.width, height: title.height },
+        onShown: () => title.setVisible(false),
+      });
+    } else {
+      // Fallback if the image did not load: the old pixel-font title.
+      fixed(addPixelText(this, width / 2, 52, 'Claw Survival').setOrigin(0.5).setScale(4)).setTint(hexToInt(P.shotRim));
+      fixed(addPixelText(this, width / 2, 78, 'ONE ISLAND. ONE SEAT ON THE BOAT.').setOrigin(0.5));
+    }
     this.page = [];
     this.list = null;
     this.showMain();
@@ -70,7 +85,7 @@ export class MenuScene extends Phaser.Scene {
 
   showSettings() {
     this.clearPage();
-    this.list = openSettings(this, { x: CONFIG.display.width / 2, y: 100, depth: DEPTH.MENU, onBack: () => this.showMain() });
+    this.list = openSettings(this, { x: CONFIG.display.width / 2, y: 106, depth: DEPTH.MENU, onBack: () => this.showMain() });
   }
 
   showHelp() {

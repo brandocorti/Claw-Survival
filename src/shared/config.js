@@ -18,6 +18,8 @@ export const CONFIG = {
     width: 480,
     height: 270,
     tileSize: 16,
+    /** Vertical centre of the main menu's title image (assets/title/), above the menu buttons. */
+    menuTitleY: 56,
     /** Comic "HIT!" word that pops up next to a player who takes damage. */
     hitText: {
       /** Offset from the player's feet, in pixels (right and up). */

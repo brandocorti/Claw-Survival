@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "smoke": "vitest run && vite build",
+    "start": "node src/server/index.js",
     "server": "node src/server/index.js",
     "dev:all": "node tools/dev-all.js",
     "bench:server": "node tools/bench-match.js",

@@ -6,6 +6,58 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-12-02 — Main menu title at full screen resolution — alvarofeher — commit (pending)
+- **Type:** feature (UI)
+- **What changed:** the menu title is now drawn at the screen's real resolution (about 1150 px wide on a 1440 px
+  window) instead of being shrunk to 384 game pixels and enlarged, so its rivets, cracks and slogan are sharp. It
+  follows the canvas on every window resize and is removed when the menu closes. The small in-canvas copy stays as
+  the fallback until the sharp image has loaded.
+- **Modules/files touched:** `src/client/ui/TitleOverlay.js` (new: an `<img>` placed over the canvas),
+  `src/client/scenes/MenuScene.js`, `assets/title/claw-survival-title-hd.png` (new, 2064 x 512, made by
+  `tools/make-title.js`), `assets/title/README.md`, `tests/unit/ui/titleOverlay.test.js` (new).
+- **Why:** the game renders at 480 x 270, so any image inside it is capped at that detail; a higher-resolution
+  source alone could not help.
+- **Known limit:** F9 evidence captures read the canvas only, so they show the menu without the title; use a
+  browser screenshot for the menu.
+- **Evidence:** `production/qa/evidence/*_menu-title-hd*.png` (1440 x 810, and after resizing to 1100 x 700);
+  294 tests pass.
+- **Prompt log:** [Title at full resolution](prompt-log.md#ui-title-at-full-resolution--2026-12-02--alvarofeher).
+
+### 2026-12-02 — Clearer menu buttons: a larger 5x7 pixel font — alvarofeher — commit (pending)
+- **Type:** feature (UI)
+- **What changed:** the buttons of the main menu, the settings and the pause menu now use a new 5x7 pixel font
+  (before: the tiny 3x5 HUD font), with the same dark outline. The HUD and the help text keep the small font. The
+  settings list moved down 6 px so its first button no longer covers the title's slogan.
+- **Modules/files touched:** `src/client/art/fontGlyphs.js` (new: both glyph tables), `src/client/art/pixelFont.js`
+  (one builder for both fonts; `addPixelText(..., { large: true })`), `src/client/ui/MenuList.js`,
+  `src/client/scenes/MenuScene.js`, `tests/unit/art/pixelFont.test.js` (new).
+- **Why:** the 3x5 letters were hard to read, especially M, N, W and similar shapes.
+- **Evidence:** `production/qa/evidence/*_menu-font-large-{main,pause,settings}.png`; 292 tests pass.
+- **Prompt log:** [Clearer menu font](prompt-log.md#ui-clearer-menu-font--2026-12-02--alvarofeher).
+
+### 2026-12-02 — Generated title art on the main menu — alvarofeher — commit (pending)
+- **Type:** assets, feature
+- **What changed:** the main menu shows the new "CLAW SURVIVAL" title art (crab claws, jungle, slogan) instead of the
+  pixel-font title and subtitle. If the image cannot load, the old text title is shown.
+- **Modules/files touched:** `assets/title/` (new: source JPEG, game PNG, README), `tools/make-title.js` (new),
+  `src/client/scenes/BootScene.js`, `src/client/scenes/MenuScene.js`, `src/shared/config.js` (`display.menuTitleY`).
+- **Why:** a stronger first impression than the plain pixel text.
+- **Evidence:** `production/qa/evidence/*_menu-title-image.png`; 288 tests pass.
+- **Prompt log:** [Title art for the main menu](prompt-log.md#art-title-art-for-the-main-menu--2026-12-02--alvarofeher).
+
+### 2026-12-02 — Game server on Render (first deploy) — Davide Ermellino — commit (pending)
+- **Type:** feature (deployment)
+- **What changed:** `main` (online play) is merged into `deployment`, and `npm start` now starts the game
+  server, so Render can run it as a free web service. The page stays on GitHub Pages and will connect to the
+  Render server through `VITE_SERVER_URL` (not wired into the Pages workflow yet).
+- **Modules/files touched:** `package.json` (`start` script), merge of `main` (only `docs/changelog.md` and
+  `docs/prompt-log.md` conflicted; all entries kept).
+- **Why:** the first Render deploy failed with `npm error Missing script: "start"`, and the pushed `deployment`
+  branch did not contain the server yet (the merge was only local).
+- **Evidence:** `npm run smoke` passes (285 tests, build OK). Locally, the server listens on `PORT`, and a
+  matchmaking request with a `github.io` origin gets the right CORS headers. Not yet verified on Render.
+- **Prompt log:** none yet.
+
 ### 2026-12-02 — Bigger, spinning heart pickups — alvarofeher — commit (pending)
 - **Type:** feature (visual)
 - **What changed:** hearts dropped by enemies are now a big shaded pixel heart (13 x 11, about twice the HUD heart)
@@ -251,6 +303,32 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 - **Left unchanged on purpose:** `prompts/game-prompt-v1.md` (the original prompt, kept as written) and older
   changelog entries, which still say `GEN_AI` because that was the name when they were written.
 - **Prompt log:** [Naming: rename the game and the repo](prompt-log.md)
+
+### 2026-11-27 — Rename the game and the repository to Claw Survival — brandocorti — commit e692612
+- **Type:** refactor
+- **What changed:** the working title `[GAME TITLE]` is now **Claw Survival** (browser tab title, README, how-to-play
+  file, code guide, game brief). The GitHub repository is renamed from `GEN_AI` to `Claw-Survival`, so the game's
+  address will be `brandocorti.github.io/Claw-Survival/`. The npm package is now `claw-survival`.
+- **Modules/files touched:** `README.md`, `HOW_TO_PLAY.txt`, `package.json`, `package-lock.json`, `vite.config.js`
+  (comment), `src/README.md`, `src/client/index.html`, `design/game-brief.md`, `docs/deployment-plan.md`.
+- **Why:** the team chose the final name. Done before the first deploy so the public link never uses the old name.
+- **Left unchanged on purpose:** `prompts/game-prompt-v1.md` (the original prompt, kept as written) and the older
+  entries of this changelog, which still say `GEN_AI` because that was the name when they were written.
+  GitHub redirects the old repository address, so old links keep working.
+- **Prompt log:** [Naming: rename the game and the repo](prompt-log.md)
+
+### 2026-11-25 — Deploy to GitHub Pages (setup) — brandocorti — commit 9e28cd0
+- **Type:** feature
+- **What changed:** the game can now be published as a static site. `vite.config.js` uses relative asset
+  paths (`base: './'`), so the build also works from a sub-path such as `brandocorti.github.io/GEN_AI/`.
+  A new GitHub Actions workflow runs `npm run smoke` (tests and build) and publishes `dist/` to GitHub
+  Pages. It only triggers on pushes to `main`, so nothing is published from the `deployment` branch.
+- **Modules/files touched:** `vite.config.js`, `.github/workflows/deploy.yml`, `docs/deployment-plan.md`
+  (followed, not changed).
+- **Why:** the team needs a public link for the demo and the Moodle PDF (Phase A of the deployment plan).
+- **Evidence:** `npm run smoke` passes locally (134 tests, build OK) and `dist/index.html` loads its script
+  from `./assets/...`. Not yet verified online: the first real deploy needs Pages enabled by the repo owner.
+- **Prompt log:** [Deployment: set up GitHub Pages from the plan](prompt-log.md)
 
 ### 2026-11-25 — Graphics upgrade M3: the hero — Esteban — commit 80e5856
 - **Type:** feature, assets
