@@ -6,6 +6,19 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-12-02 — Game server on Render (first deploy) — Davide Ermellino — commit (pending)
+- **Type:** feature (deployment)
+- **What changed:** `main` (online play) is merged into `deployment`, and `npm start` now starts the game
+  server, so Render can run it as a free web service. The page stays on GitHub Pages and will connect to the
+  Render server through `VITE_SERVER_URL` (not wired into the Pages workflow yet).
+- **Modules/files touched:** `package.json` (`start` script), merge of `main` (only `docs/changelog.md` and
+  `docs/prompt-log.md` conflicted; all entries kept).
+- **Why:** the first Render deploy failed with `npm error Missing script: "start"`, and the pushed `deployment`
+  branch did not contain the server yet (the merge was only local).
+- **Evidence:** `npm run smoke` passes (285 tests, build OK). Locally, the server listens on `PORT`, and a
+  matchmaking request with a `github.io` origin gets the right CORS headers. Not yet verified on Render.
+- **Prompt log:** none yet.
+
 ### 2026-11-30 — Online play lands on main — alvarofeher — commit (pending)
 - **Type:** feature (merge of `tryingOnline` into `main`)
 - **What changed:** `main` now has everything from the online branch: online rooms with codes and bots, one
