@@ -31,6 +31,8 @@ export function refreshStats(world, player) {
     spreadBonus: 0,
     inputDelayTicks: 0,
     jamChance: 0,
+    /** Multiplies drops.heartChance for this player's kills (Lucky charm). */
+    heartDropMultiplier: 1,
   };
   // What "+20%" is a percentage of.
   const base = { ...stats };

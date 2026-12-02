@@ -600,6 +600,20 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
   - Added `tests/unit/sim/gulag.test.js` (6 tests) and `tests/unit/sim/pvp.test.js` (9 tests), updated `tests/unit/helpers/fixtures.js`, `tests/unit/sim/match.test.js`, `tests/unit/net/spectate.test.js`, `tests/unit/net/snapshot.test.js`, and `tests/integration/server/matchRoom.test.js`.
   - Verified with `npm run smoke`: 38/38 test files passed (347/347 tests) and `vite build` succeeded in 3.54s.
 
+### [Balance] More hearts and a Lucky charm card — 2026-12-02 — alvarofeher
+- **Goal:** hearts that drop often enough to matter, and a way to build for healing.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompts (exact), in order:**
+  1. "how are hearts generated now?" (the model read the drop code and explained it: 0.2% per kill, about 1 in 500)
+  2. "make hearts drop more often, also add an hability to choose that increases the heart drop rate"
+- **Result:** the model estimated kills per run from the spawn formula (~900) to turn rates into hearts per run, then
+  proposed 0.6% (~5 per run) and a 3-level card (x2/x3/x4). It followed the ability registry's documented recipe
+  (config, ability object, registry, icon), wrote the tests first and saw them fail, and checked the card in the game.
+- **Problem found:** the drop roll did not know who made the kill; it now receives the killer, so the card only
+  helps its owner, which keeps online islands independent.
+- **Change made and why:** balance numbers live in `config.js` with the reasoning in a comment, so the team can tune
+  them after playtesting.
+
 ## Model limitations met so far (and how we handled them)
 
 - **A wrong diagnosis, and a test that could not fail.** All players were dropped about 3 s after a match

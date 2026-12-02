@@ -107,6 +107,7 @@ export const TEST_CONFIG = Object.freeze({
     maxHearts: { maxLevel: 4, healthPerLevel: 2 },
     multishot: { maxLevel: 3, shotsPerLevel: 1, spread: 0.2 },
     piercing: { maxLevel: 3, piercePerLevel: 1 },
+    heartLuck: { maxLevel: 3, dropBonusPerLevel: 1 },
     orbitCoconuts: { maxLevel: 4, perLevel: 1, orbitRadius: 36, angularSpeed: 2.6, radius: 5, damage: 2, hitCooldown: 0.5 },
     fireTrail: {
       maxLevel: 3, spacing: 10, radius: 8, hitCooldown: 0.4,

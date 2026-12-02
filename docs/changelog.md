@@ -6,6 +6,22 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-12-02 — Hearts drop more often; new "Lucky charm" card — alvarofeher — commit (pending)
+- **Type:** feature, balance
+- **What changed:**
+  - Hearts now drop from 0.6% of kills instead of 0.2%: about 5 per full run (~900 kills) instead of about 2.
+  - New level-up card **Lucky charm** (3 levels): hearts drop 2x, 3x, then 4x as often from your own kills
+    (about 20 per run at level 3). Icon: a four-leaf clover with a heart.
+  - Only the killer's charm counts, so online it helps only its owner; self-destructing enemies still drop nothing.
+- **Modules/files touched:** `src/shared/config.js` (`drops.heartChance`, `abilities.heartLuck`),
+  `src/shared/content/abilities/` (`heartLuck` in `statBoosts.js`, registered in `index.js`),
+  `src/shared/sim/systems/abilities.js` (`heartDropMultiplier` stat), `src/shared/sim/systems/pickups.js` and
+  `damage.js` (the drop roll uses the killer), `src/client/art/cardArt.js` (icon),
+  `tests/unit/sim/shop.test.js`, `tests/unit/helpers/fixtures.js`.
+- **Why:** at 0.2% hearts were too rare to plan around; the card makes healing a build choice.
+- **Evidence:** `production/qa/evidence/*_lucky-charm-card.png`; the two new tests failed before the change; 303 tests pass.
+- **Prompt log:** [More hearts and Lucky charm](prompt-log.md#balance-more-hearts-and-a-lucky-charm-card--2026-12-02--alvarofeher).
+
 ### 2026-12-02 — Milestones 6, 7 & 8: Curses & sabotage, Gulag comeback, and Final PvP — commit eeaac5e
 - **Type:** feature
 - **What changed:**
