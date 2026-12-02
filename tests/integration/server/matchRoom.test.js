@@ -294,7 +294,6 @@ describe('online room', () => {
 
     const match = serverRoom(host.roomId).match;
     const hostEntry = match.players.find((e) => e.id === host.sessionId);
-    const botEntry = match.players.find((e) => e.id === 'bot-1');
     const me = getMatchPlayer(match, host.sessionId);
     const bot = getMatchPlayer(match, 'bot-1');
 
@@ -318,26 +317,20 @@ describe('online room', () => {
     expect(me.cardChoice).not.toBe(null);
     expect(host.state.phase).toBe('waves');
 
-    // Valid rival targetId delivers the curse to bot-1
-    let sawBotCurseEvent = false;
-    const origPush = botEntry.world.events.push.bind(botEntry.world.events);
-    botEntry.world.events.push = (...items) => {
-      for (const item of items) {
-        if (item?.type === 'curseReceived' && item.curseId === curseId && item.senderId === host.sessionId) {
-          sawBotCurseEvent = true;
-        }
-      }
-      return origPush(...items);
-    };
-
+    // Valid rival targetId delivers the curse to bot-1. Checked on the bot itself, not by
+    // patching botEntry.world.events.push: every snapshot drains the events into a new array
+    // (drainEvents), so a patched push stopped seeing events after 50 ms and the test only
+    // passed on machines fast enough to deliver the curse before the next snapshot.
+    // recentCurses records every delivered curse with its sender, instant ones included.
+    const hasCurse = () => (bot.recentCurses ?? []).some((c) => c.curseId === curseId && c.sourceId === host.sessionId);
     host.send('pickCard', { index: curseIdx, targetId: 'bot-1' });
     const deliverStart = Date.now();
-    while (me.cardChoice !== null || !sawBotCurseEvent) {
+    while (me.cardChoice !== null || !hasCurse()) {
       if (Date.now() - deliverStart > 2000) throw new Error('curse was not delivered to bot-1');
       await new Promise((r) => setTimeout(r, 20));
     }
     expect(me.cardChoice).toBe(null);
-    expect(sawBotCurseEvent).toBe(true);
+    expect(hasCurse()).toBe(true);
     expect(bot.alive).toBe(true);
   });
 
@@ -378,5 +371,48 @@ describe('online room', () => {
       await new Promise((r) => setTimeout(r, 20));
     }
     expect(snapshots.some((s) => s.arenaId === 'pvp' && s.players.length === 2)).toBe(true);
+  });
+
+  it('acks each player own input, per client and only for the world it was made in (island, then PvP)', async () => {
+    const host = await connect((c) => c.create(ROOM_NAME, { name: 'Maria' }));
+    const guest = await connect((c) => c.joinById(host.roomId, { name: 'Leo' }));
+    await waitFor(host, (s) => s.players.size === 2);
+    const got = { host: [], guest: [] };
+    host.onMessage('arena', (data) => got.host.push(decodeSnapshot(data, CONFIG)));
+    guest.onMessage('arena', (data) => got.guest.push(decodeSnapshot(data, CONFIG)));
+    const until = async (check) => {
+      const start = Date.now();
+      while (!check()) {
+        if (Date.now() - start > 3000) throw new Error('timed out waiting for snapshots');
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    };
+    const move = { moveX: 1, moveY: 0, roll: false, interact: false, shop: null };
+    host.send('start');
+    await waitFor(host, (s) => s.phase === 'waves');
+
+    // On the islands: each client gets the ack of its own last message, about its own island.
+    host.send('input', { ...move, seq: 7 });
+    guest.send('input', { ...move, seq: 3 });
+    await until(() => got.host.some((s) => s.ack?.seq === 7) && got.guest.some((s) => s.ack?.seq === 3));
+    const islandAck = got.host.find((s) => s.ack?.seq === 7);
+    expect(islandAck.arenaId).toBe(`island:${host.sessionId}`);
+    expect(islandAck.ack.tick).toBeLessThanOrEqual(islandAck.tick);
+
+    // Both reach the final PvP: one shared world. The island acks must not be reused there.
+    const match = serverRoom(host.roomId).match;
+    for (const e of match.players) e.world.match.phase = 'won';
+    await until(() => got.host.some((s) => s.arenaId === 'pvp'));
+    const firstPvp = got.host.find((s) => s.arenaId === 'pvp');
+    expect(firstPvp.ack).toBe(null);
+
+    // A new message in PvP is acked to its sender only, against the PvP world's tick.
+    host.send('input', { ...move, seq: 8 });
+    guest.send('input', { ...move, seq: 4 });
+    await until(() => got.host.some((s) => s.arenaId === 'pvp' && s.ack?.seq === 8)
+      && got.guest.some((s) => s.arenaId === 'pvp' && s.ack?.seq === 4));
+    expect(got.host.some((s) => s.arenaId === 'pvp' && s.ack?.seq === 4)).toBe(false);
+    const pvpAck = got.host.find((s) => s.arenaId === 'pvp' && s.ack?.seq === 8);
+    expect(pvpAck.ack.tick).toBeLessThanOrEqual(pvpAck.tick);
   });
 });

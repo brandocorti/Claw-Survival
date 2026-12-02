@@ -6,7 +6,9 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
-### 2026-12-02 — Graphics & Art Team pass: upgraded icons, animated buff pickups, Gulag Pit & Sunset PvP environments, VFX polish — commit (pending)
+---
+
+### 2026-12-02 — Graphics & Art Team pass: upgraded icons, animated buff pickups, Gulag Pit & Sunset PvP environments, VFX polish — commit 07594c5
 - **Type:** assets, feature (visual)
 - **What changed:**
   - **Icons & card art:** Upgraded all 15 11×11 icons in `effectArt.js` (6 timed buffs + 9 curses) and `orbitShield` / `bombCannon` in `cardArt.js` to M1–M4 shaded pixel art with top-left specular highlights, keeping purple strictly reserved for curses.
@@ -16,6 +18,55 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 - **Modules/files touched:** `src/client/art/{buffPickupArt,cardArt,effectArt,sprites}.js`, `src/client/entities/{AbilityViews,BuffPickupViews,BulletViews,MapView,PlayerView}.js`, `src/client/gfx/{gulagPit,pvpBeach,juice,lighting}.js`, `src/client/systems/EffectsSystem.js`, `src/client/ui/{CurseOverlay,Minimap}.js`, `src/client/scenes/{BootScene,GameScene}.js`, `src/client/devOptions.js`, `src/shared/config.js`, `tests/unit/art/{art,buffPickup}.test.js`.
 - **Evidence:** `npm run smoke` passed all 43 test files (367 tests) and Vite production build (`dist/` built in 3.55s).
 - **Prompt log:** [Graphics & Art Team pass](prompt-log.md#assets--visuals-graphics--art-team-pass--2026-12-02).
+
+### 2026-12-02 — Fix: the curse test that blocked every deploy — Davide Ermellino — commit 401d69d
+- **Type:** fix
+- **What changed:** the integration test "a client can pick a curse card with targetId" now checks the curse on the
+  bot (`recentCurses`) instead of patching `world.events.push`. Since the curses merge it failed on every GitHub
+  run, so the public site was stuck on the 17:02 version.
+- **Modules/files touched:** `tests/integration/server/matchRoom.test.js`.
+- **Why:** every snapshot (each 50 ms) replaces `world.events` with a new array (`drainEvents`). The patched push
+  stopped seeing events, so the test passed only on machines fast enough to deliver the curse before the next
+  snapshot. With a 100 ms pause added, the old test fails with the same error GitHub showed; the new one passes.
+
+### 2026-12-02 — Online: your own player moves at once (client-side prediction) — Davide Ermellino — commit 0ed2660
+- **Type:** feature
+- **What changed:** online, your own player now reacts to the keys immediately instead of about 200 ms later. The
+  client predicts its own movement with the shared movement code, and the server's answer corrects it smoothly.
+  Enemies and other players are drawn as before. Snapshots now carry an input ack and the roll and speed values that
+  prediction needs. The `bench:server` tool works again.
+- **Modules/files touched:** `src/client/network/Predictor.js` (new), `src/client/network/ColyseusTransport.js`,
+  `src/shared/net/snapshot.js`, `src/server/rooms/MatchRoom.js`, `src/shared/config.js` (`net.prediction`),
+  `tools/bench-match.js`, `tests/unit/net/predictor.test.js`, `tests/unit/net/predictionTransport.test.js`.
+- **Why:** testing on Render's free plan felt laggy. Measured: the server keeps up; the delay was the round trip plus
+  the smoothing buffer, which every key press waited for.
+- **Evidence:** 299 tests pass. End-to-end against a real server with about 70 ms of round trip and jitter: movement
+  starts 20-30 ms after the key, no restarts, corrections under 3 px. Browser check of a local online match:
+  `production/qa/evidence/2026-12-02_client-prediction-online-match.jpg`. Not yet played on Render by a person.
+- **Merged with milestones 6-8:** the Gulag and the final PvP arena hold several players and one snapshot is
+  sent to all of them, so the ack is added per client (`withAck`) and only for the world the input was made in.
+  Prediction switches maps when you enter the Gulag or PvP, mirrors the inverted-controls curse, and is off
+  during the input-delay curse (that delay is the curse).
+- **Known limits:** enemies and bullets are still drawn about 100 ms plus half the ping in the past, so near
+  them your player is slightly "ahead" of what you see. Your own shots leave from the server's position, a few
+  pixels behind a moving player. `net.prediction.enabled: false` turns the feature off.
+- **Prompt log:** [Netcode: measure first, then client-side prediction](prompt-log.md)
+
+### 2026-12-02 — Hearts drop more often; new "Lucky charm" card — alvarofeher — commit a2645ac
+- **Type:** feature, balance
+- **What changed:**
+  - Hearts now drop from 0.6% of kills instead of 0.2%: about 5 per full run (~900 kills) instead of about 2.
+  - New level-up card **Lucky charm** (3 levels): hearts drop 2x, 3x, then 4x as often from your own kills
+    (about 20 per run at level 3). Icon: a four-leaf clover with a heart.
+  - Only the killer's charm counts, so online it helps only its owner; self-destructing enemies still drop nothing.
+- **Modules/files touched:** `src/shared/config.js` (`drops.heartChance`, `abilities.heartLuck`),
+  `src/shared/content/abilities/` (`heartLuck` in `statBoosts.js`, registered in `index.js`),
+  `src/shared/sim/systems/abilities.js` (`heartDropMultiplier` stat), `src/shared/sim/systems/pickups.js` and
+  `damage.js` (the drop roll uses the killer), `src/client/art/cardArt.js` (icon),
+  `tests/unit/sim/shop.test.js`, `tests/unit/helpers/fixtures.js`.
+- **Why:** at 0.2% hearts were too rare to plan around; the card makes healing a build choice.
+- **Evidence:** `production/qa/evidence/*_lucky-charm-card.png`; the two new tests failed before the change; 303 tests pass.
+- **Prompt log:** [More hearts and Lucky charm](prompt-log.md#balance-more-hearts-and-a-lucky-charm-card--2026-12-02--alvarofeher).
 
 ### 2026-12-02 — Milestones 6, 7 & 8: Curses & sabotage, Gulag comeback, and Final PvP — commit eeaac5e
 - **Type:** feature

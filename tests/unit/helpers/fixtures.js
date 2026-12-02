@@ -98,6 +98,7 @@ export const TEST_CONFIG = Object.freeze({
     defaultPort: 2567, minPlayers: 2, maxPlayers: 6, maxBots: 5, roomCodeLength: 4, maxNameLength: 12,
     reconnectGraceSeconds: 10, snapshotRate: 20, spectateDelaySeconds: 2, spectateSwitchSeconds: 1.5, summaryRate: 5,
     maxMessagesPerSecond: 40, winScreenSeconds: 8,
+    prediction: { enabled: true, maxHistoryTicks: 120, correctionRate: 10, snapDistance: 48, maxTickSlip: 3 },
     bot: { turnIntervalMin: 0.5, turnIntervalMax: 1, idleChance: 0.1, rollChance: 0.3, pickDelayMin: 0.2, pickDelayMax: 0.5 },
   },
   abilities: {
@@ -107,6 +108,7 @@ export const TEST_CONFIG = Object.freeze({
     maxHearts: { maxLevel: 4, healthPerLevel: 2 },
     multishot: { maxLevel: 3, shotsPerLevel: 1, spread: 0.2 },
     piercing: { maxLevel: 3, piercePerLevel: 1 },
+    heartLuck: { maxLevel: 3, dropBonusPerLevel: 1 },
     orbitCoconuts: { maxLevel: 4, perLevel: 1, orbitRadius: 36, angularSpeed: 2.6, radius: 5, damage: 2, hitCooldown: 0.5 },
     fireTrail: {
       maxLevel: 3, spacing: 10, radius: 8, hitCooldown: 0.4,

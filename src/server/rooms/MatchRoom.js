@@ -13,7 +13,7 @@ import { createEmptyInput } from '../../shared/protocol.js';
 import { createBot, botInput } from '../../shared/net/bot.js';
 import { MSG, sanitizeInput, sanitizePick, sanitizeName, sanitizeSpectate } from '../../shared/net/messages.js';
 import { canSpectate, nextWatchable, updateWatchers } from '../../shared/net/spectate.js';
-import { encodeSnapshot } from '../../shared/net/snapshot.js';
+import { encodeSnapshot, withAck } from '../../shared/net/snapshot.js';
 import { drainEvents } from '../../shared/sim/world.js';
 import { generateRoomCode } from '../../shared/net/roomCode.js';
 import { MatchState, PlayerSummary } from './schema.js';
@@ -52,6 +52,8 @@ export class MatchRoom extends Room {
     this.match = createMatch({ config: this.config, arena: BEACH_ARENA, seed });
     /** @type {Map<string, import('../../shared/protocol.js').PlayerInput>} latest input per client */
     this.inputs = new Map();
+    /** @type {Map<string, { seq: number, tick: number, world: object|null }>} last input per player (prediction ack) */
+    this.acks = new Map();
     /** @type {Map<string, import('../../shared/net/bot.js').Bot>} */
     this.bots = new Map();
     /** @type {Map<string, string>} spectators: viewer id -> id of the player whose island they get */
@@ -107,6 +109,7 @@ export class MatchRoom extends Room {
     const id = client.sessionId;
     removeMatchPlayer(this.match, id);
     this.inputs.delete(id);
+    this.acks.delete(id);
     this.watching.delete(id);
     this.watchLostAt.delete(id);
     if (this.match.phase === 'lobby') this.state.players.delete(id);
@@ -139,6 +142,36 @@ export class MatchRoom extends Room {
     if (input.roll) stored.roll = true;
     if (input.interact) stored.interact = true;
     if (input.shop) stored.shop = input.shop;
+    // Ack for client-side prediction: the client replays its own movement from the first tick
+    // that uses this message, which is the next tick of the world it moves in now.
+    const world = this.movingWorld(client.sessionId);
+    this.acks.set(client.sessionId, { seq: input.seq, tick: world?.tick ?? 0, world });
+  }
+
+  /**
+   * The world a player moves in right now: the final PvP arena, the Gulag, or their island
+   * (the same choice sendSnapshots makes).
+   * @param {string} id
+   * @returns {object | null}
+   */
+  movingWorld(id) {
+    const { match } = this;
+    if ((match.phase === 'pvpCountdown' || match.phase === 'pvp' || match.phase === 'over') && match.pvpWorld) {
+      return match.pvpWorld;
+    }
+    const entry = match.players.find((e) => e.id === id);
+    if (entry?.inGulag && match.gulag?.world) return match.gulag.world;
+    return entry?.world ?? null;
+  }
+
+  /**
+   * A client's input ack, only if it belongs to `world` (the world in the snapshot it gets).
+   * After a move to the Gulag or the PvP arena, an ack about the old world means nothing.
+   * @returns {{ seq: number, tick: number } | null}
+   */
+  ackFor(id, world) {
+    const ack = this.acks.get(id);
+    return ack && ack.world === world ? ack : null;
   }
 
   handlePick(client, msg) {
@@ -167,6 +200,7 @@ export class MatchRoom extends Room {
     if (!this.isHost(client) || this.match.phase !== 'lobby') return;
     if (this.match.players.length < net.minPlayers) return;
     if (!startMatch(this.match)) return;
+    this.acks.clear(); // they point at the previous match's worlds
     for (const id of this.bots.keys()) {
       const player = getMatchPlayer(this.match, id);
       if (player) player.pveImmune = this.botsTough;
@@ -342,7 +376,7 @@ export class MatchRoom extends Room {
     ) {
       const data = encodeSnapshot(this.match.pvpWorld, drainEvents(this.match.pvpWorld), serverTime, 'pvp');
       for (const client of this.clients) {
-        client.send(MSG.arena, data);
+        client.send(MSG.arena, withAck(data, this.ackFor(client.sessionId, this.match.pvpWorld)));
       }
       return;
     }
@@ -368,8 +402,10 @@ export class MatchRoom extends Room {
     for (const client of this.clients) {
       const viewedId = this.watching.get(client.sessionId) ?? client.sessionId;
       const viewedEntry = entriesById.get(viewedId);
-      const data = viewedEntry?.inGulag && gulagSnap ? gulagSnap : islands.get(viewedId);
-      if (data) client.send(MSG.arena, data);
+      const inGulag = Boolean(viewedEntry?.inGulag && gulagSnap);
+      const data = inGulag ? gulagSnap : islands.get(viewedId);
+      const world = inGulag ? gulagWorld : viewedEntry?.world;
+      if (data) client.send(MSG.arena, withAck(data, this.ackFor(client.sessionId, world)));
     }
   }
 

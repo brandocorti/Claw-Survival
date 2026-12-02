@@ -12,15 +12,17 @@ export function popVelocity(rng) {
 
 /**
  * Rolls an enemy's loot: a coin with drops.coinChance (bosses drop a fixed number),
- * and a heart with drops.heartChance.
+ * and a heart with drops.heartChance x the killer's heartDropMultiplier (Lucky charm).
  * @param {object} world
  * @param {import('../entities/enemy.js').Enemy} enemy
+ * @param {object} [killer] - the player who made the kill
  */
-export function dropLoot(world, enemy) {
+export function dropLoot(world, enemy, killer) {
   const { drops, enemies } = world.config;
   const coins = enemies[enemy.type].coins ?? (world.rng.next() < drops.coinChance ? 1 : 0);
   for (let i = 0; i < coins; i++) drop(world, 'coin', 1, enemy);
-  if (world.rng.next() < drops.heartChance) drop(world, 'heart', drops.heartHeal, enemy);
+  const heartChance = drops.heartChance * (killer?.stats?.heartDropMultiplier ?? 1);
+  if (world.rng.next() < heartChance) drop(world, 'heart', drops.heartHeal, enemy);
 }
 
 function drop(world, kind, value, at) {
