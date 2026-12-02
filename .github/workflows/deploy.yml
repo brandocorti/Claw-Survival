@@ -28,6 +28,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run smoke
+        env:
+          # Online game server on Render, set in Settings → Secrets and variables → Actions → Variables.
+          # If unset, the page looks for the server on its own host (only works with `npm run online`).
+          VITE_SERVER_URL: ${{ vars.GAME_SERVER_URL }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
