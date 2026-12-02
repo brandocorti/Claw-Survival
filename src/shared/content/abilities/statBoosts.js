@@ -40,6 +40,14 @@ export const maxHearts = {
   },
 };
 
+export const heartLuck = {
+  name: 'Lucky charm',
+  describe: (level, c) => `Hearts drop ${1 + c.dropBonusPerLevel * level}x as often from your kills`,
+  modify(stats, level, c) {
+    stats.heartDropMultiplier += c.dropBonusPerLevel * level;
+  },
+};
+
 export const multishot = {
   name: 'Handful',
   describe: (level, c) => `Shoot ${1 + c.shotsPerLevel * level} pebbles at once`,

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { killEnemy } from '../../../src/shared/sim/systems/damage.js';
 import { grantXp } from '../../../src/shared/sim/systems/xp.js';
+import { gainAbility } from '../../../src/shared/sim/systems/abilities.js';
 import { shopIsOpen, shopOffer, nearVendor, playerStatuses } from '../../../src/shared/sim/systems/shop.js';
 import { createPickup } from '../../../src/shared/sim/entities/pickup.js';
 import { openSpotNear, parseArena, tileBlocks } from '../../../src/shared/sim/map.js';
@@ -29,6 +30,29 @@ describe('loot', () => {
     expect(count(world, 'heart') / 4000).toBeCloseTo(0.05, 1);
     expect(count(world, 'heart')).toBeGreaterThan(120);
     expect(count(world, 'heart')).toBeLessThan(290);
+  });
+
+  it('Lucky charm multiplies the killer\'s heart drop chance: x2 at level 1, x4 at level 3', () => {
+    // Arrange: same seed and kills, only the charm differs.
+    const config = withDrops({ heartChance: 0.02 });
+    const hearts = (level) => {
+      const { world, player } = make({ config });
+      for (let i = 0; i < level; i++) gainAbility(world, player, 'heartLuck');
+      // Act
+      for (let i = 0; i < 6000; i++) killEnemy(world, placeEnemy(world, 'dummy', 40, 40), 'p1');
+      return count(world, 'heart');
+    };
+    // Assert: about 120, 240 and 480 hearts
+    const [none, one, three] = [hearts(0), hearts(1), hearts(3)];
+    expect(one / none).toBeGreaterThan(1.6);
+    expect(one / none).toBeLessThan(2.5);
+    expect(three / none).toBeGreaterThan(3.3);
+    expect(three / none).toBeLessThan(4.8);
+  });
+
+  it('the base heart chance is higher than before (0.2%) but stays below coins', () => {
+    expect(CONFIG.drops.heartChance).toBeGreaterThan(0.002);
+    expect(CONFIG.drops.heartChance).toBeLessThan(CONFIG.drops.coinChance);
   });
 
   it('enemies that blow themselves up drop nothing', () => {

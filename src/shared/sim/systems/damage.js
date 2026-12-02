@@ -65,7 +65,7 @@ export function killEnemy(world, enemy, killerId) {
     const killer = world.players.find((p) => p.id === killerId);
     if (killer) killer.kills++;
     dropGems(world, enemy.x, enemy.y, world.config.enemies[enemy.type].xp);
-    dropLoot(world, enemy);
+    dropLoot(world, enemy, killer);
   }
   const def = world.enemyTypes[enemy.type];
   if (def.onDeath) def.onDeath(world, enemy, killerId);

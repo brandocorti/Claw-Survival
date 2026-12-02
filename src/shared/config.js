@@ -242,8 +242,12 @@ export const CONFIG = {
   drops: {
     /** Chance that a defeated enemy drops a coin. Bosses drop a fixed number (enemies.<id>.coins). */
     coinChance: 0.045,
-    /** Low on purpose: hearts are the only healing besides the Big heart card. */
-    heartChance: 0.002,
+    /**
+     * Chance per kill (about 1 in 170, ~5 hearts in a full run of ~900 kills). Hearts and the
+     * Big heart card are the only healing; the Lucky charm card multiplies this for its owner.
+     * Was 0.002 (~2 per run), which made them too rare to count on.
+     */
+    heartChance: 0.006,
     /** Half hearts healed. */
     heartHeal: 2,
   },
@@ -326,6 +330,8 @@ export const CONFIG = {
     multishot: { maxLevel: 3, shotsPerLevel: 1, spread: 0.16 },
     /** Extra enemies each pebble passes through. */
     piercing: { maxLevel: 3, piercePerLevel: 1 },
+    /** Lucky charm: the owner's kills drop hearts (1 + dropBonusPerLevel * level) times as often. */
+    heartLuck: { maxLevel: 3, dropBonusPerLevel: 1 },
     /** Coconuts circling the player. The orbit is wider than an enemy coconut's blast on purpose. */
     orbitCoconuts: { maxLevel: 4, perLevel: 1, orbitRadius: 36, angularSpeed: 2.6, radius: 5, damage: 2, hitCooldown: 0.5 },
     /** Burning ground left by a dodge roll. Flying enemies are not burned. */

@@ -6,10 +6,10 @@
 //        update(world, player, level, cfg, dt)  runs every tick
 //   3. register it below
 //   4. an icon in src/client/art/cardArt.js
-import { damage, fireRate, moveSpeed, maxHearts, multishot, piercing } from './statBoosts.js';
+import { damage, fireRate, moveSpeed, maxHearts, heartLuck, multishot, piercing } from './statBoosts.js';
 import { orbitCoconuts } from './orbitCoconuts.js';
 import { fireTrail } from './fireTrail.js';
 
 export const ABILITY_TYPES = Object.freeze({
-  damage, fireRate, moveSpeed, maxHearts, multishot, piercing, orbitCoconuts, fireTrail,
+  damage, fireRate, moveSpeed, maxHearts, heartLuck, multishot, piercing, orbitCoconuts, fireTrail,
 });
