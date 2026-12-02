@@ -6,6 +6,19 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-12-02 — Bigger, spinning heart pickups — alvarofeher — commit (pending)
+- **Type:** feature (visual)
+- **What changed:** hearts dropped by enemies are now a big shaded pixel heart (13 x 11, about twice the HUD heart)
+  that spins around its vertical axis like the coins (front, turning, edge-on, darker back). They float over a ground
+  shadow, sit on a pulsing red glow and twinkle now and then, so they are easy to spot on bright sand. Their
+  animation follows the world clock, so they freeze with the game. Picking them up works as before.
+- **Modules/files touched:** `src/client/art/heartPickupArt.js` (new: spin frames, glow, twinkle),
+  `src/client/entities/PickupViews.js`, `src/client/scenes/BootScene.js`, `src/shared/config.js`
+  (`display.heartPickup`), `tests/unit/art/heartPickup.test.js` (new). The HUD hearts are unchanged.
+- **Why:** the old pickup reused the small 7 x 6 HUD heart and was easy to miss among coins and gems.
+- **Evidence:** `production/qa/evidence/2026-12-02-14-16-31_heart-pickup-spin.png`; 292 tests pass.
+- **Prompt log:** [Spinning heart pickups](prompt-log.md#art-bigger-spinning-heart-pickups--2026-12-02--alvarofeher).
+
 ### 2026-11-30 — Online play lands on main — alvarofeher — commit (pending)
 - **Type:** feature (merge of `tryingOnline` into `main`)
 - **What changed:** `main` now has everything from the online branch: online rooms with codes and bots, one

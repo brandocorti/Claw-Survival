@@ -479,6 +479,24 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
 - **Change made and why:** none needed in the code; the check is recorded because the rename prompt above hit the
   same risk on another branch.
 
+### [Art] Bigger, spinning heart pickups — 2026-12-02 — alvarofeher
+- **Goal:** make the hearts lying on the ground bigger, more visible and more attractive, in the game's pixel-art style.
+- **Tool/model:** Claude Code (Claude Opus 5.5) in VS Code.
+- **Prompt (exact):** "make the hearts that are given bigger and more visible. make them spin horizontally and be
+  visible and attractive following the aesthetic of the game"
+- **Result:** the model read the existing art first (the coin's 4 hand-drawn spin frames, the 1-px dark outline,
+  the palette) and drew one new 13 x 11 heart with highlight, shine and shade. Instead of drawing every spin frame by
+  hand, it generates 8 frames in code by squeezing the heart's columns (like a coin turning), with a 3-px bar for the
+  edge-on view and a darker back face. It added a ground shadow, a pulsing glow and a twinkle, all tunable in
+  `config.display.heartPickup`. See the [changelog](changelog.md).
+- **Problem found:**
+  1. The first back face was the front mirrored, so the highlight jumped to the right side halfway through the turn.
+     The model saw it in its own printout of the frames: every sprite in the game is lit from the top left.
+  2. The first in-game screenshot showed the glow almost invisible on bright sand.
+- **Change made and why:** (1) the back keeps the front's lighting and only swaps to a darker palette without the
+  shine (the outline is symmetric, so nothing else changes); a test checks the highlight stays on the left.
+  (2) The glow was made stronger and slightly bigger, and checked again in a second capture.
+
 ## Model limitations met so far (and how we handled them)
 
 - **A wrong diagnosis, and a test that could not fail.** All players were dropped about 3 s after a match

@@ -7,6 +7,7 @@ import { createCardTextures } from '../art/cardArt.js';
 import { createTileset } from '../art/tileArt.js';
 import { createPixelFont } from '../art/pixelFont.js';
 import { createHitTextTexture } from '../art/hitText.js';
+import { createHeartPickupTextures } from '../art/heartPickupArt.js';
 import { preloadBossIntro } from '../ui/BossIntroCutscene.js';
 
 export const TILESET_KEY = 'tiles';
@@ -43,6 +44,7 @@ export class BootScene extends Phaser.Scene {
     createTileset(this, TILESET_KEY, CONFIG.display.tileSize);
     createPixelFont(this);
     createHitTextTexture(this);
+    createHeartPickupTextures(this);
     this.scene.start(firstScene(window.location.search));
   }
 }
