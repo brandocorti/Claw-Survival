@@ -15,7 +15,7 @@ the **Crab Emperor**. Online, two to six players each play their own island, cur
 through their level-up cards, get one comeback chance in the **Gulag**, and the survivors meet in a
 final **PvP** fight for the only seat on the rescue boat.
 
-Project for the **Generative AI and Language Models** course (UPM, 2026/27, Group 1). The game was
+Project for the **Generative AI and Language Models** course (UPM, 2026-27, Group 1). The game was
 built in about two weeks mainly with [Claude Code](https://docs.claude.com/en/docs/claude-code/overview);
 every meaningful prompt is logged in [`docs/prompt-log.md`](docs/prompt-log.md) and every substantial
 change in [`docs/changelog.md`](docs/changelog.md). The full write-up is in the
