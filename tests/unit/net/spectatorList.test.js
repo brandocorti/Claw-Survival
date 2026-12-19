@@ -17,11 +17,11 @@ describe('spectator list', () => {
     expect(watchablePlayers(players, 'me')).toEqual([{ id: 'a', name: 'ANA' }, { id: 'e', name: 'EVA' }]);
   });
 
-  it('shows the position and the keys only when there is a choice', () => {
+  it('shows the position only when there is a choice, and no keys (they are on the buttons)', () => {
     const two = [{ id: 'a', name: 'ANA' }, { id: 'e', name: 'EVA' }];
-    expect(watchLabel(two, 'e', 'EVA')).toBe('WATCHING EVA  2/2   Q < > E   M MENU');
-    expect(watchLabel([two[0]], 'a', 'ANA')).toBe('WATCHING ANA   M MENU');
+    expect(watchLabel(two, 'e', 'EVA')).toBe('WATCHING EVA  2/2');
+    expect(watchLabel([two[0]], 'a', 'ANA')).toBe('WATCHING ANA');
     // The watched player just dropped out (the server moves on after a moment).
-    expect(watchLabel(two, 'x', 'XAV')).toBe('WATCHING XAV   Q < > E   M MENU');
+    expect(watchLabel(two, 'x', 'XAV')).toBe('WATCHING XAV');
   });
 });

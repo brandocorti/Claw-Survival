@@ -11,6 +11,8 @@ import { ColyseusTransport } from '../network/ColyseusTransport.js';
 import { serverUrl } from '../network/serverUrl.js';
 import { LobbyOverlay } from '../ui/LobbyOverlay.js';
 import { readDevOptions, readOnlineOptions, wantsSoloStraightAway } from '../devOptions.js';
+import { setReconnecting } from '../ui/ReconnectOverlay.js';
+import { setBackgroundLoadAllowed } from '../systems/backgroundLoad.js';
 
 /** Name of the room type on the server (src/server/createServer.js). */
 const ROOM_NAME = 'match';
@@ -23,6 +25,7 @@ export class LobbyScene extends Phaser.Scene {
 
   /** @param {{ error?: string }} [data] - e.g. why the last match ended */
   create(data = {}) {
+    setBackgroundLoadAllowed(false); // joining a room must not compete with big downloads
     const search = window.location.search;
     if (wantsSoloStraightAway(search)) {
       this.scene.start('Game', { mode: 'solo' });
@@ -100,12 +103,19 @@ export class LobbyScene extends Phaser.Scene {
       else this.startGame();
     };
     this.onLeave = () => {
+      setReconnecting(false);
       this.room = null;
       this.transport = null;
       this.showMenu('You left the room, or the connection was lost.');
     };
+    // Phones: switching to another app (e.g. to send the room code) can drop the connection;
+    // the SDK reconnects and the server keeps the seat, so only show what is going on.
+    this.onDropped = () => setReconnecting(true);
+    this.onReconnected = () => setReconnecting(false);
     room.onStateChange(this.onState);
     room.onLeave(this.onLeave);
+    room.onDrop?.(this.onDropped);
+    room.onReconnect?.(this.onReconnected);
   }
 
   startGame() {
@@ -114,6 +124,9 @@ export class LobbyScene extends Phaser.Scene {
     this.config.match.durationSeconds = room.state.duration;
     room.onStateChange.remove(this.onState);
     room.onLeave.remove(this.onLeave);
+    room.onDrop?.remove?.(this.onDropped);
+    room.onReconnect?.remove?.(this.onReconnected);
+    setReconnecting(false);
     this.overlay.hide();
     this.scene.start('Game', { mode: 'online', transport: this.transport });
   }

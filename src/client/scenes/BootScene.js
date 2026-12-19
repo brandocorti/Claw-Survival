@@ -10,7 +10,8 @@ import { createPixelFont } from '../art/pixelFont.js';
 import { createHitTextTexture } from '../art/hitText.js';
 import { createHeartPickupTextures } from '../art/heartPickupArt.js';
 import { createBuffPickupTextures } from '../art/buffPickupArt.js';
-import { preloadBossIntro } from '../ui/BossIntroCutscene.js';
+import { preloadBossIntro, bossComesFirst, queueBossIntroBatch, BOSS_INTRO_FRAME_COUNT } from '../ui/BossIntroCutscene.js';
+import { backgroundLoadAllowed, whenBackgroundLoadAllowed } from '../systems/backgroundLoad.js';
 // Title art for the main menu (assets/title/README.md: how it was made).
 import menuTitleUrl from '../../../assets/title/claw-survival-title.png?url';
 
@@ -36,13 +37,48 @@ export function firstScene(search) {
   return keys.some((key) => !LOOK_OPTIONS.has(key)) ? 'Game' : 'Menu';
 }
 
+/** Frames per background batch: small, so a held batch never blocks the line for long. */
+const ASSET_BATCH = 4;
+
+/**
+ * Loads the big, late assets in the background while the menu or a solo run is on screen,
+ * a few at a time, and pauses between batches while an online room is in use
+ * (systems/backgroundLoad.js).
+ */
+export class AssetsScene extends Phaser.Scene {
+  constructor() {
+    super('Assets');
+  }
+
+  create() {
+    this.load.maxParallelDownloads = ASSET_BATCH;
+    this.next = 0;
+    this.pump();
+  }
+
+  pump() {
+    if (this.next >= BOSS_INTRO_FRAME_COUNT || this.load.isLoading()) return;
+    if (!backgroundLoadAllowed()) {
+      whenBackgroundLoadAllowed(() => this.pump());
+      return;
+    }
+    this.next = queueBossIntroBatch(this, this.next, ASSET_BATCH);
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.pump());
+    this.load.start();
+  }
+}
+
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
   }
 
   preload() {
-    preloadBossIntro(this);
+    // Only what the first screen needs. The Crab Emperor's 90 entrance frames (~5 MB) are needed
+    // at the end of a run, so they load in the background (AssetsScene) once the menu shows;
+    // waiting for them here kept phones on a dark screen for about a minute on a slow link.
+    // The dev shortcut ?boss jumps straight to the boss, so it still loads them first.
+    if (bossComesFirst(window.location.search)) preloadBossIntro(this);
     this.load.image(MENU_TITLE_KEY, menuTitleUrl);
   }
 
@@ -55,6 +91,8 @@ export class BootScene extends Phaser.Scene {
     createHitTextTexture(this);
     createHeartPickupTextures(this);
     createBuffPickupTextures(this);
+    document.getElementById('boot-loading')?.remove(); // the HTML "Loading..." screen
+    if (!bossComesFirst(window.location.search)) this.scene.launch('Assets');
     this.scene.start(firstScene(window.location.search));
   }
 }

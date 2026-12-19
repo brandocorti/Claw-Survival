@@ -726,3 +726,108 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
 - **Result:** Implemented all 4 visual phases across 21 client/test files; `npm run smoke` passed 43 test files (367 tests) and Vite production build ([changelog](changelog.md#2026-12-02--graphics--art-team-pass-upgraded-icons-animated-buff-pickups-gulag-pit--sunset-pvp-environments-vfx-polish--commit-pending)).
 - **Problem found:** `buffOrbFrame(0)` initially placed the specular sweep at `x + y = 0`, which fell outside the rounded medallion's top-left corner; caught immediately by the new `buffPickup.test.js` unit test and fixed by offsetting the sweep range to `4..24`. Also discovered `BulletViews.js` cached bullets by `id` without checking `view.team !== b.team`, which prevented L3 `orbitShield` reflected bullets from swapping off the red enemy sprite.
 - **Change made and why:** Offset `buffOrbFrame` sweep and added `promoteReflected()` in `BulletViews.js` so reflected shells switch cleanly to cyan energy projectiles in both solo and online play.
+
+### [Mobile] Mobile browsers: plan and M1 (layout, safe areas, rotate screen) — 2026-12-16 — Shiva Gupta
+- **Goal:** make the game playable in mobile Safari and Chrome with touch controls, without changing desktop play,
+  built and tested locally first (nothing committed or merged).
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt:** a structured prompt (role, "work locally only" rules, goal, phone-testing acceptance checks, hard rules,
+  context taken from the real code, what to build, milestones M1–M5, reporting). Iterations: v1 asked for the mobile
+  version; v2 added "build it locally in Claude first, never merge to GitHub"; v3 added "I will test every milestone on
+  my phone; a milestone is not done until I confirm it", with 11 acceptance checks.
+- **Result:** the plan corrected two assumptions in the prompt: taps already work on cards (Phaser sets `buttons = 1`
+  on touch), and analog movement is already supported by the sim and server, so no sim change is needed; instead the
+  joystick will snap to 16 directions because `ColyseusTransport.sendInput` sends a message on every change. M1 was
+  then built with tests that were seen failing on purpose (3 deliberate breaks caught) before passing.
+- **Problem found:** the automatic rotate-and-pause check failed 1 run in 4. Logging showed the listener always fired;
+  the test hero had died (headless Chrome ran 17 s of game in ~3 s), and a finished run is correctly not paused. The test
+  now uses `?tough`; 5 of 5 passed. Also, an old dev server from another folder held port 5173, so this copy runs on 5174.
+- **Change made and why:** none to the game for the flaky check (the code was right; the test was not). Waiting for the
+  real-phone test of M1 before M2 (joystick, roll, pause).
+- **Follow-up prompt (exact, with a phone screenshot):** "fix the bug, the game is showing in center withour full
+  screenmode. The rotate your screen is fine until now."
+- **Result:** the cause was a choice from the plan, not a coding error: whole-number scaling (kept for crisp pixels)
+  left the game at about 60% of the phone. Phones now use fit-to-screen scaling (desktop unchanged), and supported
+  browsers enter full screen on the first tap. The new tests were seen failing on a deliberate break (6 failures) first.
+- **Lesson:** a rule that suits desktop (integer pixels) was the wrong default on a phone; only a real-phone test showed it.
+
+### [Mobile] M2: touch movement and swipe roll — 2026-12-16 — Shiva Gupta
+- **Goal:** the hero could not move on a phone (keyboard only). Move by dragging on the screen; replace Space with a
+  long drag from left to right.
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt:** a structured prompt with the user's own control design, three design questions the agent had to answer
+  before coding (walk vs swipe, swipe direction, where touches start), rules (local only, no sim/server change,
+  tests seen failing), and a real-phone checklist.
+- **Result:** plan: swipe = at least 22% of the screen width to the right within 250 ms, mostly sideways, any finger;
+  the roll keeps the direction walked before the swipe. The agent warned that a swipe from the very left edge is the
+  phone's own "back" gesture, which a web page cannot block. Built as a pure, tested gesture model plus a thin DOM layer.
+- **Problems found:** (1) a unit test showed that after a one-finger swipe the rest of the stroke made the hero walk
+  right; fixed by letting the joystick ride along with the finger until the stroke ends. (2) The pause button could
+  open the menu but not close it, because while Phaser's menu is up the browser may not turn a tap into a click; it now
+  reacts to pointerup. (3) Headless-Chrome checks were flaky (level-up screens at random moments, a game loop at
+  uneven speed, a test touch landing on "Resume"); the checks were fixed, not the game, after finding each cause.
+- **Change made and why:** see above; next is the real-phone test before M3 (talk, spectating, end-screen buttons).
+
+### [Mobile] M3: end-screen buttons instead of R / M / Q-E — 2026-12-16 — Shiva Gupta
+- **Goal:** on a phone the end screen said "R PLAY AGAIN / M MENU" and the player was stuck; put buttons for restart
+  and the other options.
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt:** first asked for a prompt ("instead of r to restart, put a button to restart and other options"); the
+  generated prompt (role, problem, 7 numbered requirements, context from the code, rules, phone checklist) was then
+  pasted back and run.
+- **Result:** the agent listed every key-only action (R, M, Q/E/arrows) and every "PRESS R" text, put the choice of
+  buttons in a pure tested function, and made keys and buttons call the same three methods so they cannot differ.
+- **Problems found:** (1) on macOS `EndButtons.js` and `endButtons.js` are the same file name, so the Phaser part became
+  `EndButtonRow.js`. (2) Phaser reuses the scene object on restart, so the new "already leaving" guard had to be reset in
+  `create()`, or the second run's buttons would never work. (3) Test-only issues: an online island freezes on an unpicked
+  level-up card, so the check had to pick cards; online MENU goes to the lobby (as R/M always did), not the start menu.
+- **Change made and why:** see above; waiting for the real-phone test.
+
+### [Online] Reconnect after a dropped connection — 2026-12-17 — Shiva Gupta
+- **Goal:** when a friend playing on a phone dropped for a moment, they were out of the match for good.
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt:** a structured prompt (problem with the code location, 8 requirements, a list of edge cases to handle,
+  "read the installed Colyseus 0.18 source before designing, do not guess the API", rules, 8 test scenarios through
+  the public link, plan first and "completed" only when every test passes).
+- **Result:** the plan quoted the installed library: 0.18 has onDrop / allowReconnection / onReconnect on the server and
+  automatic reconnection already on in the browser SDK, so the existing onLeave could stay as the "out for good" path.
+  It also found that freezing an away player's island needs a small change in the shared rules (asked first).
+- **Problems found:** (1) the existing security test caught a regression: a client kicked for a bad message (code 4002)
+  got a 30 s grace; fixed. (2) A new test showed the room would close while one player was away and the other left; a
+  test was added after a deliberate break went unnoticed. (3) Several browser-test failures were the tests, found with
+  temporary server logging and the SDK's console: closing the SDK's own reconnect attempt, waiting on a promise that only
+  settles when the room ends, polling too slowly for a 0.2 s reconnect, unpicked level-up cards freezing an island.
+  (4) Cloudflare removed both quick tunnels mid-test ("Tunnel not found"): new links; quick tunnels have no uptime
+  guarantee.
+- **Change made and why:** see the changelog; waiting for the real-phone test.
+
+### [Mobile] Round ROLL button (same as Space) — 2026-12-17 — Shiva Gupta
+- **Goal:** a round button at the bottom centre that rolls the hero like Space, "for planting bombs".
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt:** a structured prompt that asked the agent to first read the code and say what rolling really does (and not
+  invent a bomb feature), then 8 requirements, the placement constraints, rules and 7 tests through the public link.
+- **Result:** the plan explained that rolling does not plant bombs (the Bomb cannon fires automatically) and that the
+  very bottom centre is where the boss bar is drawn, so the button was raised just above it at a fixed spot.
+- **Problems found:** a frame-by-frame check found the button visible for 1 of 199 frames at the start of the boss
+  entrance (visibility was updated before the entrance began in the same frame); fixed. Other failures were in the tests
+  (card screens hiding the button, the test protocol lifting every finger on "touch end", a dev flag skipping the menu,
+  and two test heroes dying in fast mode before any curse could be offered).
+- **Change made and why:** see the changelog; waiting for the real-phone test.
+
+### [Mobile] Blank screen after rotating — 2026-12-18 — Shiva Gupta
+- **Goal:** on an iPhone (Safari) the game went dark after rotating and a reload did not help; find the cause, fix it,
+  and never leave a blank screen (including a lost WebGL context), desktop unchanged.
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt:** a structured prompt with the symptom, rules (no commit / push / deploy), and a "TEST EVERYTHING YOURSELF
+  FIRST" rule: run every test through the real shared link, fix and rerun until a complete run is green, then run the
+  complete set once more, and only then ask for the phone test. Two follow-up answers: "dark after rotating", "iPhone,
+  Safari; reload didn't help".
+- **Result:** three causes: iPhone Safari's late size readings after a turn (the layout was measured once, too early);
+  a dark first load of about a minute (90 boss frames loaded before the first screen over a ~90 KB/s upload); and no
+  notice if the graphics were taken away and never given back.
+- **Problems found:** the self-testing found a regression from the first fix: loading the boss frames in the background
+  made "Create room" fail ("seat reservation expired") on a slow line; fixed by small batches held during online play.
+  Other failures were the tests (waiting for the network to go quiet while the game downloads in the background, an
+  online clock only kept in solo, the arena tick restarting each round, a card auto-picker race, wrong arguments).
+- **Change made and why:** see the changelog; waiting for the real-phone test.
+

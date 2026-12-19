@@ -2,12 +2,12 @@
 // with its own clock. All rules live in src/shared/sim/match.js; this class only
 // connects them to the network: it checks messages, collects inputs (from clients
 // and bots), steps the match at a fixed rate and publishes the summary.
-import { Room } from '@colyseus/core';
+import { Room, CloseCode } from '@colyseus/core';
 import { CONFIG } from '../../shared/config.js';
 import { BEACH_ARENA } from '../../shared/content/arenas/beach.js';
 import {
   createMatch, addMatchPlayer, removeMatchPlayer, startMatch, stepMatch, drainMatchEvents,
-  matchSummary, getMatchPlayer,
+  matchSummary, getMatchPlayer, setMatchPlayerAway,
 } from '../../shared/sim/match.js';
 import { createEmptyInput } from '../../shared/protocol.js';
 import { createBot, botInput } from '../../shared/net/bot.js';
@@ -60,6 +60,8 @@ export class MatchRoom extends Room {
     this.watching = new Map();
     /** @type {Map<string, number>} spectators whose player's run just ended: viewer id -> match tick */
     this.watchLostAt = new Map();
+    /** @type {Set<string>} players whose connection dropped and who may still reconnect */
+    this.awayIds = new Set();
     this.nextBotNumber = 1;
     this.accumulator = 0;
     this.ticksSinceSnapshot = 0;
@@ -104,9 +106,46 @@ export class MatchRoom extends Room {
     }
   }
 
-  onLeave(client) {
-    // Step 6 adds the reconnect grace time; for now leaving during a match counts as dying.
+  /**
+   * The connection dropped without the player choosing to leave (screen locked, app switched,
+   * weak signal). Colyseus 0.18 calls onDrop for this; if allowReconnection() is not answered in
+   * time it calls onLeave() below, so "out for good" stays in one place. Meanwhile the player
+   * keeps their seat: shown as RECONNECTING, their own island frozen (match.js), their held
+   * input cleared so the hero stands still in shared arenas (Gulag, Final PvP).
+   */
+  onDrop(client, code) {
+    // Closed by the server for misbehaving (unknown message type, too many messages): no grace,
+    // out at once. Returning without allowReconnection() makes Colyseus call onLeave().
+    if (code === CloseCode.WITH_ERROR) return;
     const id = client.sessionId;
+    this.awayIds.add(id);
+    const summary = this.state.players.get(id);
+    if (summary) summary.away = true;
+    setMatchPlayerAway(this.match, id, true);
+    const stored = this.inputs.get(id);
+    if (stored) Object.assign(stored, createEmptyInput());
+    // A client that never finished joining cannot reconnect: Colyseus rejects and calls onLeave.
+    Promise.resolve(this.allowReconnection(client, this.config.net.reconnectGraceSeconds)).catch(() => {});
+  }
+
+  /** Back within the grace period: same sessionId, same island, carry on. */
+  onReconnect(client) {
+    const id = client.sessionId;
+    this.awayIds.delete(id);
+    const summary = this.state.players.get(id);
+    if (summary) summary.away = false;
+    setMatchPlayerAway(this.match, id, false);
+    this.acks.delete(id); // the client restarts its prediction from the next snapshot
+    const stored = this.inputs.get(id);
+    if (stored) Object.assign(stored, createEmptyInput());
+    if (this.match.phase !== 'lobby') this.sendSnapshots(); // show where they are at once
+  }
+
+  onLeave(client) {
+    // Left on purpose, or did not come back within the reconnect grace period: out for good.
+    const id = client.sessionId;
+    this.awayIds.delete(id);
+    setMatchPlayerAway(this.match, id, false);
     removeMatchPlayer(this.match, id);
     this.inputs.delete(id);
     this.acks.delete(id);
@@ -117,13 +156,14 @@ export class MatchRoom extends Room {
       const summary = this.state.players.get(id);
       if (summary) {
         summary.connected = false;
+        summary.away = false;
         summary.alive = false;
         summary.inGulag = false;
       }
     }
     if (this.state.hostId === id) this.state.hostId = this.nextHost() ?? '';
-    // Only bots left: nobody is watching, close the room.
-    if (this.clients.length === 0) this.disconnect();
+    // Only bots left and nobody who may still reconnect: nobody is watching, close the room.
+    if (this.clients.length === 0 && this.awayIds.size === 0) this.disconnect();
   }
 
   onDispose() {
@@ -444,6 +484,7 @@ export class MatchRoom extends Room {
     s.inGulag = false;
     s.gulagUsed = false;
     s.connected = true;
+    s.away = false;
     s.isBot = isBot;
     this.state.players.set(id, s);
   }

@@ -13,6 +13,7 @@ import { ABILITY_TYPES } from '../../shared/content/abilities/index.js';
 import { SnapshotBuffer } from './SnapshotBuffer.js';
 import { Predictor } from './Predictor.js';
 import { TILE } from '../../shared/content/tiles.js';
+import { configureReconnection, isStale } from './reconnect.js';
 
 /** Snapshot intervals of delay: enough to ride out one late snapshot. */
 const DELAY_INTERVALS = 2;
@@ -99,8 +100,28 @@ export class ColyseusTransport {
     /** The server acks our inputs in this arena, so the prediction can be drawn. */
     this.predictionLive = false;
 
+    // Reconnection: the SDK reconnects by itself after a drop (phone locked, app switched, weak
+    // signal) and the server keeps our seat for config.net.reconnectGraceSeconds. Tuned for
+    // phones here; while reconnecting no input is sent, and afterwards prediction starts over.
+    /** True from a dropped connection until it is back (the overlay shows RECONNECTING). */
+    this.reconnecting = false;
+    /** Local time of the last snapshot, to notice a dead connection the browser missed. */
+    this.lastSnapshotAt = null;
+    configureReconnection(room, config.net.reconnectGraceSeconds);
+    this.onDropped = () => { this.reconnecting = true; };
+    this.onReconnected = () => {
+      this.reconnecting = false;
+      this.lastSnapshotAt = null;
+      this.resetBuffer();
+      this.lastSent = null;
+      this.forceSend = true; // tell the server what is held right away
+    };
+    room.onDrop?.(this.onDropped);
+    room.onReconnect?.(this.onReconnected);
+
     this.unsubscribe = room.onMessage(MSG.arena, (data) => {
       this.stats.snapshots++;
+      this.lastSnapshotAt = this.now();
       const snapshot = decodeSnapshot(data, config);
       this.acceptSnapshot(snapshot, this.now());
     });
@@ -217,17 +238,41 @@ export class ColyseusTransport {
     return events;
   }
 
-  /** Leaves the room (back to the menu). */
+  /** Leaves the room on purpose (back to the menu): consented, so no reconnect grace. */
   leave() {
     this.unsubscribe?.();
     this.unsubscribeFeed?.();
+    this.room.onDrop?.remove?.(this.onDropped);
+    this.room.onReconnect?.remove?.(this.onReconnected);
     return this.room.leave().catch(() => {});
+  }
+
+  /**
+   * Call every frame while playing: if snapshots stopped (a phone that woke up with a dead
+   * connection the browser has not noticed), close it without consent, which starts the SDK's
+   * reconnection at once. Returns true when it did.
+   * @param {boolean} [hidden] - document.hidden (a background tab gets no frames anyway)
+   */
+  checkConnection(hidden = false) {
+    const stale = isStale({
+      reconnecting: this.reconnecting,
+      phase: this.room.state?.phase,
+      lastSnapshotAt: this.lastSnapshotAt,
+      now: this.now(),
+      hidden,
+    });
+    if (!stale) return false;
+    this.reconnecting = true;
+    this.room.leave(false).catch(() => {});
+    return true;
   }
 
   // ------------------------------------------------------------------ internals
 
   sendInput(input) {
     // Presses are kept until a message carries them (the rate limit can delay one a frame).
+    // While reconnecting nothing is sent: the SDK would queue it and replay stale inputs.
+    if (this.reconnecting) return;
     if (input.roll) this.pendingRoll = true;
     if (input.interact) this.pendingInteract = true;
     if (input.shop) this.pendingShop = input.shop;

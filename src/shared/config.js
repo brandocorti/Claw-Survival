@@ -310,8 +310,13 @@ export const CONFIG = {
     roomCodeLength: 4,
     /** Longest player name; longer names are cut. */
     maxNameLength: 12,
-    /** A disconnected player keeps their arena this long and can rejoin; then they count as dead. */
-    reconnectGraceSeconds: 10,
+    /**
+     * A player whose connection drops (screen locked, app switched, weak signal) keeps their
+     * place this long and rejoins automatically; their own island is frozen meanwhile. After
+     * that they count as having left. 30 s covers switching apps to send the room code, a quick
+     * reply or a short screen lock, without making the others wait long at the end of a match.
+     */
+    reconnectGraceSeconds: 30,
     /** Arena snapshots per second sent to each client (the sim runs at sim.tickRate). */
     snapshotRate: 20,
     /**

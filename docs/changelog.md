@@ -8,6 +8,125 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
+### 2026-12-18 — Mobile: no more blank screen after rotating; loading screen; graphics-loss notice — Shiva Gupta — commit: none (local experiment)
+- **Type:** fix (mobile)
+- **What changed:** (1) after a rotation the layout is measured again several times over 2 s (0, 0.1, 0.3, 0.6, 1, 2 s)
+  and the orientation comes from the browser's `(orientation: portrait)` media query, because iPhone Safari reports the
+  old width and height for a moment after turning; a size of 0 mid-turn is ignored. The "rotate your phone" screen and
+  the game size can no longer get stuck on the old orientation. (2) The page shows a "CLAW SURVIVAL / Loading…" screen
+  from the first moment, and the Crab Emperor's 90 entrance frames (~5 MB) are no longer loaded before the first screen:
+  the game appears in about 4–8 s on the shared link instead of about a minute of darkness. The frames load afterwards in
+  batches of 4, only on the start menu and in solo runs; batches are held in the online lobby and online matches, so
+  joining a room is not starved on a slow connection (it timed out with "seat reservation expired" before). If the frames
+  are not all there when the boss arrives, the entrance is skipped, never half-shown. (3) If the phone takes the graphics
+  away (WebGL context lost), the game says "RESTORING GRAPHICS…"; if they do not come back in 3 s, "GRAPHICS LOST" with a
+  TAP TO RELOAD button. Desktop unchanged.
+- **Modules/files touched:** new `src/client/touch/settle.js`, `src/client/systems/backgroundLoad.js`,
+  `src/client/ui/GraphicsLostOverlay.js`; `src/client/touch/RotateOverlay.js`, `src/client/systems/integerScaling.js`,
+  `src/client/scenes/{BootScene,MenuScene,LobbyScene,GameScene}.js`, `src/client/ui/BossIntroCutscene.js`,
+  `src/client/main.js`, `src/client/index.html`; tests `tests/unit/touch/settle.test.js`, `tests/unit/ui/bossIntro.test.js`.
+  No change to `src/shared/` or `src/server/`.
+- **Why:** on an iPhone (Safari) the game stayed dark after rotating, and a reload did not help (the reload itself sat
+  on a dark screen for about a minute while the boss frames downloaded over the slow shared link).
+- **Evidence:** `npm run smoke`: 54 files, 495 tests. Two complete green rounds in a row through the shared link in
+  phone-mode browsers (rotation x5 on 3 phones, menu and solo, window and full screen, iPhone-style late sizes, slow and
+  fast; online match; graphics lost and restored / never restored; every earlier suite; desktop). Not yet confirmed on a
+  real iPhone.
+- **Prompt log:** [Mobile: blank screen after rotating](prompt-log.md).
+
+### 2026-12-17 — Mobile: round ROLL button (same as Space) — Shiva Gupta — commit: none (local experiment)
+- **Type:** feature (mobile)
+- **What changed:** on phones a round, semi-transparent ROLL button sits at the bottom centre, raised just above the
+  boss health bar (fixed place, never moves in a fight). One tap = one roll, exactly like Space: same cooldown, same
+  direction (where the hero walks; standing still, the auto-aim). Holding does not repeat; its ring shows the cooldown;
+  short press animation and a small vibration where supported (not on iPhone). It works while the other thumb walks, and
+  hides while cards, curse target, shop, pause menu, boss entrance, end screen, spectating or the rotate screen are up.
+  The fast swipe still rolls too. Desktop unchanged. The touch hint now says "TAP ROLL OR SWIPE >".
+- **Modules/files touched:** new `src/client/touch/rollButton.js`, `src/client/touch/{gestures,TouchInput}.js`
+  (`queueRoll()`, the button), `src/client/scenes/GameScene.js`, `src/client/ui/Hud.js`, `src/client/index.html`; new
+  `tests/unit/touch/rollButton.test.js`. No change to `src/shared/` or `src/server/`.
+- **Why:** a quicker, easier roll on phones than the swipe. Note: rolling does not plant bombs (the Bomb cannon fires by
+  itself); it dodges (0.26 s untouchable) and, with Fire roll, leaves fire.
+- **Evidence:** `npm run smoke`: 53 files, 483 tests. Phone-mode browsers through a public tunnel link: 29/29 button checks
+  (iPhone SE / 14 / Pixel 7 geometry, one tap = one roll, hold, cooldown, two thumbs, every hidden state frame by frame,
+  desktop, online on the server and after a reconnect) plus every earlier test. Not yet confirmed on a real phone.
+- **Prompt log:** [Mobile: ROLL button](prompt-log.md).
+
+### 2026-12-17 — Online: reconnect after a dropped connection (30 s grace) — Shiva Gupta — commit: none (local experiment)
+- **Type:** feature (online, mobile)
+- **What changed:** a player whose connection drops (screen locked, app switched, weak signal, Wi-Fi to 4G) is no
+  longer out at once. The server keeps their seat for 30 s (`config.net.reconnectGraceSeconds`), their own island is
+  frozen meanwhile (like a card choice) and curses sent to them wait; their phone shows "RECONNECTING…" and comes back on
+  its own, and the others see "RECONNECTING" next to their name (also in the lobby). After 30 s they are out as before.
+  Leaving on purpose (MENU) is still immediate, and a client the server kicks for misbehaving gets no grace.
+- **Modules/files touched:** `src/server/rooms/MatchRoom.js` (onDrop / onReconnect with Colyseus 0.18 allowReconnection;
+  onLeave unchanged as the "out for good" path), `src/server/rooms/schema.js` (`away`), `src/shared/sim/match.js`
+  (`setMatchPlayerAway`: away islands not stepped, their curses kept), `src/shared/config.js` (grace 10 -> 30 s, now
+  used), `src/client/network/{reconnect.js (new), ColyseusTransport.js}` (SDK tuned for phones, no inputs while
+  reconnecting, fresh start after, stale-connection check), `src/client/scenes/{GameScene,LobbyScene}.js`,
+  `src/client/ui/{ReconnectOverlay.js (new), Hud.js, LobbyOverlay.js}`, `src/client/index.html`; new tests
+  `tests/integration/server/reconnect.test.js`, `tests/unit/sim/matchAway.test.js`,
+  `tests/unit/net/{reconnect,reconnectTransport}.test.js`.
+- **Why:** on phones a short drop is normal; before, it ended the player's match for good.
+- **Evidence:** `npm run smoke`: 52 files, 472 tests. Through a public tunnel link with phone-mode browsers: offline 5 s,
+  page frozen + offline 8 s (backgrounded iPhone tab), a dead connection the browser missed, offline > 30 s, drop during
+  a card choice, during a Gulag duel, MENU on purpose, host drop; plus every earlier solo / online / friend-link test.
+  Not yet confirmed on a real phone.
+- **Prompt log:** [Online: reconnect after a drop](prompt-log.md).
+
+### 2026-12-16 — Mobile M3: buttons instead of R / M / Q-E on the end and spectating screens — Shiva Gupta — commit: none (local experiment)
+- **Type:** feature (mobile, UI)
+- **What changed:** at the end of a solo run (washed out or won) the screen shows PLAY AGAIN and MENU buttons; online
+  (washed out, waiting, match over) a MENU button that leaves the room for the online lobby; while spectating, < MENU >
+  along the bottom (arrows only when there is more than one player to watch). "PRESS R" is gone from every message and
+  the spectator bar just says who you watch. Buttons work by tap and by mouse; desktop labels show the keys
+  ("[R] PLAY AGAIN") and R, M, Q, E and the arrows still work. A button acts once (no double restart), waits 0.4 s after
+  appearing, and does nothing while the pause menu is open.
+- **Modules/files touched:** new `src/client/ui/{endButtons,EndButtonRow}.js`, `src/client/ui/Hud.js`,
+  `src/client/scenes/GameScene.js` (keys and buttons share `playAgain`, `leaveToMenu`, `watchStep`),
+  `src/client/network/spectatorList.js`, new `tests/unit/ui/endButtons.test.js`, `tests/unit/net/spectatorList.test.js`.
+- **Why:** on a phone (no keyboard) the player was stuck on the end screen.
+- **Evidence:** `npm run smoke`: 48 files, 443 tests. Phone-mode Chrome: iPhone SE and iPhone 14 solo (buttons 44.4 and
+  46.2 CSS px high, PLAY AGAIN, a double tap restarts once, MENU), win screen, ignored while paused, desktop keys and
+  clicks; online against the local server with two bots: MENU when out, < MENU > while spectating, both arrows switch
+  player, MENU returns to the lobby. Not yet confirmed on a real phone.
+- **Prompt log:** [Mobile M3: end-screen buttons](prompt-log.md).
+
+### 2026-12-16 — Mobile M2: drag to walk, swipe to roll, pause button — Shiva Gupta — commit: none (local experiment)
+- **Type:** feature (mobile)
+- **What changed:** on phones the hero now moves: put a finger anywhere and drag (a floating joystick appears under
+  it); lift to stop. A fast, long swipe from left to right rolls once (replaces Space), in the direction the hero was
+  walking before the swipe; with two fingers you can keep walking and swipe with the other. A pause button sits in the
+  top-left corner. While cards, the shop, the pause menu, the boss entrance or the end screen are up, touches go to
+  them and the hero stands still. Desktop keys are unchanged.
+- **Modules/files touched:** new `src/client/touch/{gestures,TouchInput}.js`, `src/client/systems/InputSystem.js`,
+  `src/client/scenes/GameScene.js`, `src/client/ui/Hud.js` (touch hint), `src/client/index.html` (control styles),
+  new `tests/unit/touch/gestures.test.js`. No change to `src/shared/` or `src/server/`.
+- **Why:** the game only read the keyboard, so the hero could not move on a phone.
+- **Evidence:** `npm run smoke`: 47 files, 429 tests. Touch tests in phone-mode Chrome with real touch events: 15/15
+  checks in the last two runs (walk, stop, no accidental roll, one roll per swipe, two fingers, pause, desktop keys).
+  Not yet confirmed on a real phone.
+- **Prompt log:** [Mobile M2: touch movement and swipe roll](prompt-log.md).
+
+### 2026-12-16 — Mobile M1: phone layout, safe areas and "rotate your phone" — Shiva Gupta — commit: none (local experiment)
+- **Type:** feature (mobile)
+- **What changed:** on phones the game now fills the screen without zooming, scrolling, bouncing or text selection,
+  stays clear of the notch and home bar, and rescales when the address bar moves or the phone rotates. Held upright,
+  a "rotate your phone" screen covers the game and a solo run pauses itself. Desktop looks and scales exactly as before.
+- **Modules/files touched:** `src/client/index.html`, `src/client/main.js`, `src/client/systems/integerScaling.js`,
+  `src/client/scenes/GameScene.js`, new `src/client/touch/{layout,isTouch,RotateOverlay}.js`,
+  new `tests/unit/touch/layout.test.js`.
+- **Why:** first milestone of making the game playable in mobile Safari and Chrome (see the prompt log).
+- **Evidence:** `npm run smoke`: 46 files, 397 tests passing (386 before + 11 new), build OK. Headless Chrome with phone
+  sizes: desktop 1280×720 still 960×540; iPhone 14 landscape 640×360; iPhone SE 480×270; Pixel 7 731×411; portrait shows
+  the rotate screen; rotating during a solo run paused it 5 of 5 times. Not yet confirmed on a real phone.
+- **Fix after the first phone test:** the game showed small in the middle of the phone (whole-number scaling could not
+  reach the next step). Touch devices now scale to the largest size that fits (fractions allowed), so the game fills
+  the phone's height (iPhone 14: 693×390 instead of 640×360). Android Chrome and iPad also go full screen on the first
+  tap (Settings can turn it off); iPhone Safari has no full-screen mode for pages, so the toggle is hidden there.
+  New `src/client/touch/fullscreen.js`; 8 more tests (405 in total).
+- **Prompt log:** [Mobile browsers: plan and M1](prompt-log.md).
+
 ### 2026-12-02 — Graphics & Art Team pass: upgraded icons, animated buff pickups, Gulag Pit & Sunset PvP environments, VFX polish — commit 07594c5
 - **Type:** assets, feature (visual)
 - **What changed:**

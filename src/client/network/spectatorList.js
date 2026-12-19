@@ -17,7 +17,9 @@ export function watchablePlayers(players, localId) {
 }
 
 /**
- * The text of the spectator bar.
+ * The text of the spectator bar. Switching players and the menu are buttons along the bottom
+ * (ui/EndButtonRow.js, with the keys Q / E and M shown on desktop), so the bar only names who
+ * is on screen and where they are in the list.
  * @param {{ id: string, name: string }[]} list - from watchablePlayers()
  * @param {string} viewedId - whose island is on screen
  * @param {string} viewedName - their name (they may have just dropped out of the list)
@@ -26,6 +28,5 @@ export function watchablePlayers(players, localId) {
 export function watchLabel(list, viewedId, viewedName) {
   const index = list.findIndex((p) => p.id === viewedId);
   const count = index >= 0 && list.length > 1 ? `  ${index + 1}/${list.length}` : '';
-  const keys = list.length > 1 ? '   Q < > E' : '';
-  return `WATCHING ${viewedName}${count}${keys}   M MENU`;
+  return `WATCHING ${viewedName}${count}`;
 }

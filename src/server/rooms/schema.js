@@ -18,6 +18,8 @@ export const PlayerSummary = schema({
   inGulag: t.boolean(),
   gulagUsed: t.boolean(),
   connected: t.boolean(),
+  /** Lost the connection and may still come back (reconnect grace period): shown as RECONNECTING. */
+  away: t.boolean(),
   isBot: t.boolean(),
 }, 'PlayerSummary');
 

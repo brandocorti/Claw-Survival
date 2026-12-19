@@ -83,9 +83,25 @@ export function addMatchPlayer(match, id) {
     inGulag: false,
     gulagUsed: false,
     eliminated: false,
+    /** Lost the connection and may still come back (online grace period): island frozen. */
+    away: false,
   };
   match.players.push(entry);
   return entry;
+}
+
+/**
+ * Online: a player lost the connection (away = true) or came back (false). While away, their
+ * own island is frozen like during a card choice, so they cannot die while gone, and curses
+ * sent to them wait until they are back. Shared arenas (Gulag duel, Final PvP) do not freeze.
+ * If they never come back, the room calls removeMatchPlayer(), as for any player who leaves.
+ * @param {object} match
+ * @param {string} id
+ * @param {boolean} away
+ */
+export function setMatchPlayerAway(match, id, away) {
+  const entry = match.players.find((p) => p.id === id);
+  if (entry) entry.away = Boolean(away);
 }
 
 /**
@@ -217,6 +233,7 @@ export function stepMatch(match, inputs, dt = 1 / match.config.sim.tickRate) {
       entry.pendingCurses.length = 0;
       continue;
     }
+    if (entry.away) continue; // frozen while reconnecting: curses wait in the queue
     if (!entry.world.paused && entry.world.cutsceneLeft <= 0 && entry.pendingCurses.length > 0) {
       const targetPlayer = getIslandPlayer(entry);
       if (targetPlayer?.alive) {
@@ -237,7 +254,7 @@ export function stepMatch(match, inputs, dt = 1 / match.config.sim.tickRate) {
   }
 
   for (const entry of match.players) {
-    if (!isIslandActive(entry)) continue;
+    if (!isIslandActive(entry) || entry.away) continue; // away: frozen until they reconnect
     stepWorld(entry.world, { [entry.id]: inputs?.[entry.id] }, dt);
   }
 

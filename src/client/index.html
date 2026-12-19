@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- viewport-fit=cover lets the page use the whole phone screen; the safe areas are
+         handled with env(safe-area-inset-*) below. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0a08" />
     <title>Claw Survival</title>
     <style>
       html,
@@ -11,22 +14,341 @@
         height: 100%;
         background: #0d0a08;
         overflow: hidden;
+        /* Phones: no rubber-band bounce, no tap flash, no text selection or long-press menu. */
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
       }
-      /* The canvas is centered by CSS (not by Phaser), so it stays centered on every resize. */
+      body {
+        /* Fixed, so iOS Safari never scrolls the page under the game. */
+        position: fixed;
+        inset: 0;
+      }
+      /* Typing in the online lobby still selects text normally. */
+      input {
+        -webkit-user-select: text;
+        user-select: text;
+      }
+      /* The canvas is centered by CSS (not by Phaser), so it stays centered on every resize.
+         The padding keeps it clear of the notch, rounded corners and home bar (0 on desktop). */
       #game {
+        box-sizing: border-box;
         width: 100vw;
         height: 100vh;
+        height: 100dvh; /* the visible height on phones, without the address bar */
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+          env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
         display: flex;
         align-items: center;
         justify-content: center;
+        touch-action: none; /* no pinch zoom, double-tap zoom or scrolling on the game */
       }
       #game canvas {
         image-rendering: pixelated;
         image-rendering: crisp-edges;
+        touch-action: none;
+      }
+
+      /* "Rotate your phone" (touch/RotateOverlay.js): only on a phone held upright. */
+      #rotate-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #0d0a08;
+        color: #f2e3c2;
+        font: 16px/1.4 ui-monospace, Menlo, Consolas, monospace;
+        text-align: center;
+        touch-action: none;
+      }
+      #rotate-overlay.show {
+        display: flex;
+      }
+      #rotate-overlay .rotate-title {
+        margin: 0;
+        font-size: 22px;
+        font-weight: bold;
+        letter-spacing: 3px;
+        color: #f39a3a;
+      }
+      #rotate-overlay .rotate-text {
+        margin: 0;
+        color: #c3d5d8;
+      }
+      #rotate-overlay .rotate-phone {
+        width: 46px;
+        height: 80px;
+        border: 4px solid #f2e3c2;
+        border-radius: 8px;
+        box-sizing: border-box;
+        padding: 6px 4px;
+        animation: rotate-hint 2.4s ease-in-out infinite;
+      }
+      #rotate-overlay .rotate-screen {
+        width: 100%;
+        height: 100%;
+        background: #45cdc4;
+      }
+      @keyframes rotate-hint {
+        0%, 25% { transform: rotate(0deg); }
+        55%, 100% { transform: rotate(-90deg); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #rotate-overlay .rotate-phone { animation: none; transform: rotate(-90deg); }
+      }
+
+      /* Loading screen (in the page itself, so it shows before any script has arrived). */
+      #boot-loading {
+        position: fixed;
+        inset: 0;
+        z-index: 800;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background: #0d0a08;
+        color: #f2e3c2;
+        font: 16px/1.4 ui-monospace, Menlo, Consolas, monospace;
+        text-align: center;
+        padding: 0 24px;
+      }
+      #boot-loading p { margin: 0; }
+      #boot-loading .boot-title { font-size: 26px; font-weight: bold; letter-spacing: 4px; color: #f39a3a; }
+      #boot-loading .boot-text { color: #c3d5d8; }
+      #boot-loading .boot-hint { font-size: 13px; color: #8a9a9c; }
+      #boot-loading .boot-bar { width: 180px; height: 8px; border: 2px solid #f2e3c2; overflow: hidden; }
+      #boot-loading .boot-bar div { width: 40%; height: 100%; background: #f39a3a; animation: boot-slide 1.2s ease-in-out infinite; }
+      @keyframes boot-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { #boot-loading .boot-bar div { animation: none; width: 100%; } }
+
+      /* "Graphics lost" (ui/GraphicsLostOverlay.js): the phone took the GPU away. */
+      #graphics-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 950;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #0d0a08;
+        color: #f2e3c2;
+        font: 16px/1.4 ui-monospace, Menlo, Consolas, monospace;
+        text-align: center;
+        padding: 0 24px;
+      }
+      #graphics-overlay.show { display: flex; }
+      #graphics-overlay p { margin: 0; }
+      #graphics-overlay .gfx-title { font-size: 20px; font-weight: bold; letter-spacing: 2px; color: #f39a3a; }
+      #graphics-overlay button {
+        display: none;
+        font: bold 18px ui-monospace, Menlo, Consolas, monospace;
+        padding: 14px 26px;
+        min-height: 48px;
+        border: 3px solid #ffd23a;
+        background: #54402a;
+        color: #ffd23a;
+        border-radius: 6px;
+      }
+      #graphics-overlay.failed button { display: block; }
+
+      /* "RECONNECTING…" (ui/ReconnectOverlay.js): the connection dropped and is coming back. */
+      #reconnect-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 900;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        background: rgba(13, 10, 8, 0.72);
+        color: #f2e3c2;
+        font: 16px/1.4 ui-monospace, Menlo, Consolas, monospace;
+        text-align: center;
+        pointer-events: none;
+      }
+      #reconnect-overlay.show {
+        display: flex;
+      }
+      #reconnect-overlay .reconnect-title {
+        margin: 0;
+        font-size: 22px;
+        font-weight: bold;
+        letter-spacing: 3px;
+        color: #f39a3a;
+        animation: reconnect-blink 1s steps(2, start) infinite;
+      }
+      #reconnect-overlay .reconnect-text {
+        margin: 0;
+        color: #c3d5d8;
+      }
+      @keyframes reconnect-blink {
+        to { opacity: 0.45; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #reconnect-overlay .reconnect-title { animation: none; }
+      }
+
+      /* Touch controls (touch/TouchInput.js): drawn above the game, never take touches. */
+      #touch-layer {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        pointer-events: none;
+      }
+      #touch-layer .touch-ring {
+        position: absolute;
+        left: -48px;
+        top: -48px;
+        width: 96px;
+        height: 96px;
+        box-sizing: border-box;
+        border: 4px solid rgba(242, 227, 194, 0.35);
+        border-radius: 50%;
+        box-shadow: 0 0 0 2px rgba(13, 10, 8, 0.35);
+        display: none;
+      }
+      #touch-layer .touch-ring.show {
+        display: block;
+      }
+      #touch-layer .touch-knob {
+        position: absolute;
+        left: 26px;
+        top: 26px;
+        width: 36px;
+        height: 36px;
+        box-sizing: border-box;
+        border: 3px solid rgba(13, 10, 8, 0.55);
+        border-radius: 50%;
+        background: rgba(242, 227, 194, 0.5);
+      }
+      #touch-layer .touch-trail {
+        position: absolute;
+        left: 0;
+        top: -4px;
+        height: 8px;
+        transform-origin: 0 50%;
+        background: linear-gradient(90deg, rgba(243, 154, 58, 0), rgba(243, 154, 58, 0.9));
+        opacity: 0;
+      }
+      #touch-layer .touch-trail.flash {
+        animation: touch-trail 260ms ease-out;
+      }
+      @keyframes touch-trail {
+        from { opacity: 1; }
+        to { opacity: 0; }
+      }
+      #touch-layer .touch-pause {
+        position: absolute;
+        left: calc(env(safe-area-inset-left, 0px) + 8px);
+        top: calc(env(safe-area-inset-top, 0px) + 8px);
+        width: 44px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 0;
+        border: 3px solid rgba(242, 227, 194, 0.55);
+        border-radius: 6px;
+        background: rgba(13, 10, 8, 0.45);
+        pointer-events: auto;
+        touch-action: manipulation;
+        cursor: pointer;
+      }
+      #touch-layer .touch-pause.hidden {
+        display: none;
+      }
+      /* ROLL button (touch/rollButton.js places it): round, bottom centre, above the boss bar. */
+      #touch-layer .touch-roll {
+        position: absolute;
+        box-sizing: border-box;
+        width: 64px;
+        height: 64px;
+        padding: 0;
+        border-radius: 50%;
+        border: 3px solid rgba(255, 210, 58, 0.85);
+        background: rgba(84, 64, 42, 0.62);
+        box-shadow: 0 0 0 2px rgba(13, 10, 8, 0.55), inset 0 -4px 0 rgba(13, 10, 8, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        cursor: pointer;
+        overflow: hidden;
+      }
+      #touch-layer .touch-roll.hidden {
+        display: none;
+      }
+      /* Cooldown: a dark arc that shrinks to nothing when the roll is ready again. */
+      #touch-layer .touch-roll-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: conic-gradient(rgba(13, 10, 8, 0.6) calc(var(--cooldown, 0) * 360deg), transparent 0);
+        pointer-events: none;
+      }
+      #touch-layer .touch-roll-label {
+        position: relative;
+        font: bold 15px/1 ui-monospace, Menlo, Consolas, monospace;
+        letter-spacing: 1px;
+        color: #ffd23a;
+        text-shadow: 2px 2px 0 rgba(13, 10, 8, 0.8);
+        pointer-events: none;
+      }
+      #touch-layer .touch-roll.cooling .touch-roll-label {
+        opacity: 0.55;
+      }
+      #touch-layer .touch-roll.pressed {
+        animation: touch-roll-press 160ms ease-out;
+      }
+      @keyframes touch-roll-press {
+        0% { transform: scale(0.86); }
+        100% { transform: scale(1); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #touch-layer .touch-roll.pressed { animation: none; }
+      }
+      #touch-layer .touch-pause span {
+        width: 6px;
+        height: 18px;
+        background: rgba(242, 227, 194, 0.85);
       }
     </style>
   </head>
   <body>
+    <!-- Shown from the very first moment, before the game's script has downloaded (on a slow
+         connection that can take a while); BootScene removes it when the game starts. -->
+    <div id="boot-loading" role="status" aria-live="polite">
+      <p class="boot-title">CLAW SURVIVAL</p>
+      <div class="boot-bar"><div></div></div>
+      <p class="boot-text">Loading<span id="boot-seconds"></span></p>
+      <p class="boot-hint" id="boot-hint">A slow connection can take a minute the first time.</p>
+    </div>
+    <script>
+      (function () {
+        var start = Date.now();
+        var timer = setInterval(function () {
+          var el = document.getElementById('boot-seconds');
+          if (!el) { clearInterval(timer); return; }
+          var s = Math.floor((Date.now() - start) / 1000);
+          el.textContent = s >= 3 ? '… ' + s + ' s' : '…';
+        }, 500);
+      })();
+    </script>
     <div id="game"></div>
     <script type="module" src="./main.js"></script>
   </body>

@@ -44,6 +44,12 @@ import { Juice } from '../gfx/juice.js';
 import { emperorDeath } from '../gfx/boss.js';
 import { BossIntroCutscene } from '../ui/BossIntroCutscene.js';
 import { watchablePlayers } from '../network/spectatorList.js';
+import { onRotateOverlay, rotateOverlayShowing } from '../touch/RotateOverlay.js';
+import { cooldownLeft, rollButtonVisible } from '../touch/rollButton.js';
+import { isTouchDevice } from '../touch/isTouch.js';
+import { TouchInput } from '../touch/TouchInput.js';
+import { setReconnecting } from '../ui/ReconnectOverlay.js';
+import { setBackgroundLoadAllowed } from '../systems/backgroundLoad.js';
 
 /** Shortest time between two hit-stops, so chains of explosions do not stutter. */
 const HIT_STOP_GAP_MS = 500;
@@ -72,6 +78,7 @@ export class GameScene extends Phaser.Scene {
    */
   create(data = {}) {
     this.online = data.mode === 'online';
+    setBackgroundLoadAllowed(!this.online); // online: keep the line free for the match
     if (this.online) {
       this.transport = data.transport;
       this.config = this.transport.config;
@@ -114,7 +121,15 @@ export class GameScene extends Phaser.Scene {
     this.buffPickupViews = new BuffPickupViews(this);
     this.vendorView = world.map.vendor ? new VendorView(this, world.map.vendor) : null;
     this.abilityViews = new AbilityViews(this, config);
-    this.inputSystem = new InputSystem(this);
+    // Phones: drag to walk, fast left-to-right swipe to roll, PAUSE button (desktop: none).
+    this.touch = isTouchDevice()
+      ? new TouchInput({
+        onPause: () => (this.pauseMenu.isOpen ? this.pauseMenu.close() : this.pauseMenu.open()),
+        gameWidth: config.display.width,
+      })
+      : null;
+    if (this.touch) this.events.once('shutdown', () => { this.touch.destroy(); this.touch = null; });
+    this.inputSystem = new InputSystem(this, this.touch);
     this.cameraSystem = new CameraSystem(this, config.camera, world.map);
     this.effects = new EffectsSystem(this, {
       shotHeight: handHeight,
@@ -123,7 +138,17 @@ export class GameScene extends Phaser.Scene {
       hitText: config.display.hitText,
     });
     const room = this.online ? this.transport.room : null;
-    this.hud = new Hud(this, config, localId, { room });
+    // End and spectating screens: buttons (PLAY AGAIN / MENU / < >) do what R, M and Q/E do.
+    this.hud = new Hud(this, config, localId, {
+      room,
+      onButton: (id) => {
+        if (id === 'playAgain') this.playAgain();
+        else if (id === 'menu') this.leaveToMenu();
+        else if (id === 'prev') this.watchStep(-1);
+        else if (id === 'next') this.watchStep(1);
+      },
+      canPressButton: () => !this.pauseMenu?.isOpen,
+    });
     this.curseOverlay = new CurseOverlay(this, config);
     this.bossIntro = new BossIntroCutscene(this, config.finalBoss.introCutscene);
     this.lighting = GFX.light ? new Lighting(this, config.display, world.map, this.lightingPresetFor(this.currentMapId)) : null;
@@ -133,11 +158,19 @@ export class GameScene extends Phaser.Scene {
     this.nextHitStop = 0;
     this.camFocus = null;
     this.frame = 0;
+    /** True once PLAY AGAIN / MENU was chosen (the scene object is reused by restart()). */
+    this.leaving = false;
     this.minimap = new Minimap(this, world.map, config.display);
     this.shopPanel = new ShopPanel(this, config);
     this.pauseMenu = this.online
       ? new PauseMenu(this, config.display, { online: true, onQuit: () => this.backToMenu() })
       : new PauseMenu(this, config.display);
+    // Phones: turning the phone upright covers the game, so a solo run pauses itself
+    // (online cannot pause: the server keeps running your island).
+    const offRotate = onRotateOverlay((showing) => {
+      if (showing && !this.online && !this.runIsOver()) this.pauseMenu.open();
+    });
+    this.events.once('shutdown', offRotate);
     // Register ESC before CardScreen so backing out of curse targeting doesn't also open the pause menu.
     this.input.keyboard.on('keydown-ESC', (event) => {
       if (event.repeat) return;
@@ -154,34 +187,30 @@ export class GameScene extends Phaser.Scene {
     this.fpsTimer = 0;
     this.lastInput = { moveX: 0, moveY: 0, roll: false };
 
-    this.input.keyboard.on('keydown-R', () => {
-      if (!this.runIsOver() || this.pauseMenu.isOpen) return;
-      if (this.online) this.backToMenu();
-      else this.scene.restart({ mode: 'solo' });
-    });
-    this.input.keyboard.on('keydown-M', () => {
-      if (!this.runIsOver() || this.pauseMenu.isOpen) return;
-      if (this.online) this.backToMenu();
-      else this.scene.start('Menu');
-    });
+    this.input.keyboard.on('keydown-R', () => this.playAgain());
+    this.input.keyboard.on('keydown-M', () => this.leaveToMenu());
     if (this.online) {
-      // Once out: Q / E (or the arrow keys) watch the previous / next player still playing.
+      // Once out: Q / E (or the arrow keys, or the < > buttons) watch the previous / next player.
       /** Seconds since our own run ended (online), for the spectator delay. */
       this.outFor = 0;
       /** Seconds until we ask the server again, if a request found nobody. */
       this.spectateRetry = 0;
       /** Whose island the views show, to clear them when it changes. */
       this.shownIsland = null;
-      const watch = (step) => {
-        if (this.pauseMenu.isOpen || !this.ownRunOver() || room.state.phase === 'over') return;
-        this.transport.spectate(step);
+      for (const key of ['Q', 'LEFT']) this.input.keyboard.on(`keydown-${key}`, () => this.watchStep(-1));
+      for (const key of ['E', 'RIGHT']) this.input.keyboard.on(`keydown-${key}`, () => this.watchStep(1));
+      // A dropped connection first shows RECONNECTING (the SDK retries, the server keeps the seat
+      // for config.net.reconnectGraceSeconds). onLeave only fires when that finally failed, or
+      // the server closed the room; leaving on purpose (backToMenu) removes this listener first.
+      this.onRoomLeave = () => {
+        setReconnecting(false);
+        this.scene.start('Lobby', { error: 'Connection lost: you were out of the match.' });
       };
-      for (const key of ['Q', 'LEFT']) this.input.keyboard.on(`keydown-${key}`, () => watch(-1));
-      for (const key of ['E', 'RIGHT']) this.input.keyboard.on(`keydown-${key}`, () => watch(1));
-      // The server closed the room or the connection dropped (reconnecting is step 6).
-      this.onRoomLeave = () => this.scene.start('Lobby', { error: 'Disconnected from the game server.' });
       room.onLeave(this.onRoomLeave);
-      this.events.once('shutdown', () => room.onLeave.remove(this.onRoomLeave));
+      this.events.once('shutdown', () => {
+        room.onLeave.remove(this.onRoomLeave);
+        setReconnecting(false);
+      });
     }
     music.rewind();
     if (CAPTURE) {
@@ -198,6 +227,29 @@ export class GameScene extends Phaser.Scene {
     const local = this.transport.getLocalPlayer();
     if (!local) return false;
     return !local.alive || this.transport.world.match.phase === 'won';
+  }
+
+  /** R or the PLAY AGAIN button: a new solo run (online there is no replay: back to the menu). */
+  playAgain() {
+    if (!this.runIsOver() || this.pauseMenu.isOpen || this.leaving) return;
+    this.leaving = true;
+    if (this.online) this.backToMenu();
+    else this.scene.restart({ mode: 'solo' });
+  }
+
+  /** M or the MENU button: back to the start menu (online: leaves the room). */
+  leaveToMenu() {
+    if (!this.runIsOver() || this.pauseMenu.isOpen || this.leaving) return;
+    this.leaving = true;
+    if (this.online) this.backToMenu();
+    else this.scene.start('Menu');
+  }
+
+  /** Q / E, the arrow keys or the < > buttons: watch the previous / next player still playing. */
+  watchStep(step) {
+    if (!this.online || this.pauseMenu.isOpen || !this.ownRunOver()) return;
+    if (this.transport.room.state.phase === 'over') return;
+    this.transport.spectate(step);
   }
 
   /** Moves every sprite to where the simulation says it is. */
@@ -242,7 +294,13 @@ export class GameScene extends Phaser.Scene {
     for (const e of events) {
       if (e.type === 'shot') this.playerViews.get(e.playerId)?.onShot();
       // The simulation holds the island while this plays (world.cutsceneLeft), whatever the look.
-      if (e.type === 'bossSpawned' && e.enemyType === 'crabEmperor') this.bossIntro.play();
+      if (e.type === 'bossSpawned' && e.enemyType === 'crabEmperor') {
+        this.bossIntro.play();
+        // Phones: hide the controls in this same frame (they are otherwise updated at the start
+        // of the next one, so the ROLL button would flash for one frame over the entrance).
+        this.touch?.setBlocked(true, true);
+        this.touch?.setRollState({ visible: false, cooldown: 0, canvas: null });
+      }
       if (e.type === 'curseReceived' && (e.playerId === this.hud.viewedPlayerId || e.playerId === this.transport.localPlayerId)) {
         const room = this.online ? this.transport.room : null;
         const senderName = String(room?.state?.players?.get(e.senderId)?.name ?? e.senderId ?? 'SOMEONE');
@@ -289,7 +347,33 @@ export class GameScene extends Phaser.Scene {
     }
     const dt = deltaMs / 1000;
 
+    // 0. Online: notice a dead connection (a phone waking up) and show RECONNECTING while it is down.
+    if (this.online) {
+      this.transport.checkConnection(document.hidden);
+      setReconnecting(this.transport.reconnecting);
+    }
+
     // 1. Input -> simulation
+    // Phones: while a menu, card choice, the shop, the boss entrance or the end screen is up,
+    // touches belong to it and the hero stands still.
+    if (this.touch) {
+      const runOver = this.runIsOver();
+      const blocked = this.pauseMenu.isOpen || Boolean(this.cardScreen.shown) || this.shopPanel.isOpen ||
+        this.bossIntro.isPlaying || runOver;
+      this.touch.setBlocked(blocked, !runOver);
+      // ROLL button: only while the hero can be controlled; its ring shows the roll cooldown
+      // (online: the predicted local player, which carries rolling / rollCooldown from snapshots).
+      this.touch.setRollState({
+        visible: rollButtonVisible({
+          touch: true,
+          blocked,
+          spectating: this.online && this.transport.spectating,
+          rotate: rotateOverlayShowing(),
+        }),
+        cooldown: cooldownLeft(this.transport.getLocalPlayer?.(), this.transport.world?.config?.player?.roll?.cooldown ?? 0.45),
+        canvas: this.game.canvas,
+      });
+    }
     let input = { ...this.inputSystem.read(), pick: this.cardScreen.takePick(), shop: this.shopPanel.takeChoice() };
     if (SCRIPTED) input = scriptedInput(this.frame);
     this.frame++;

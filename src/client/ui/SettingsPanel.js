@@ -1,6 +1,7 @@
 // Settings list, shown from the start menu and the pause menu.
 import { MenuList } from './MenuList.js';
 import { settings, setSetting } from '../settings.js';
+import { canFullscreen, isFullscreen, setAutoFullscreen } from '../touch/fullscreen.js';
 
 /**
  * @param {Phaser.Scene} scene
@@ -27,13 +28,13 @@ export function openSettings(scene, { x, y, depth, onBack }) {
       toggle('screenShake', 'Screen shake'),
       toggle('minimap', 'Map'),
       toggle('showFps', 'Show FPS'),
-      {
-        label: () => `Full screen: ${document.fullscreenElement ? 'on' : 'off'}`,
-        choose: () => {
-          const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-          done?.catch(() => {});
-        },
-      },
+      // Hidden where the browser cannot do it (iPhone Safari).
+      ...(canFullscreen()
+        ? [{
+          label: () => `Full screen: ${isFullscreen() ? 'on' : 'off'}`,
+          choose: () => setAutoFullscreen(!isFullscreen()),
+        }]
+        : []),
       { label: () => 'Back', choose: onBack },
     ],
   });

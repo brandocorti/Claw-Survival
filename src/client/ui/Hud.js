@@ -9,6 +9,9 @@ import { DEPTH } from '../systems/depth.js';
 import { GFX } from '../gfx/flags.js';
 import { xpToNextLevel } from '../../shared/sim/systems/xp.js';
 import { watchablePlayers, watchLabel } from '../network/spectatorList.js';
+import { isTouchDevice } from '../touch/isTouch.js';
+import { endButtonsFor, endHint } from './endButtons.js';
+import { EndButtonRow } from './EndButtonRow.js';
 
 const MAX_HEARTS_DRAWN = 14;
 const MARGIN = 4;
@@ -39,9 +42,11 @@ export class Hud {
    * @param {Phaser.Scene} scene
    * @param {object} config - game config
    * @param {string} localPlayerId
-   * @param {{ room?: { state: object } }} [online] - the Colyseus room, for the other players and the winner
+   * @param {{ room?: { state: object }, onButton?: (id: string) => void, canPressButton?: () => boolean }} [options]
+   *   room: the Colyseus room, for the other players and the winner; onButton: the end and
+   *   spectating buttons (PLAY AGAIN / MENU / < >) were tapped; canPressButton: false while paused
    */
-  constructor(scene, config, localPlayerId, { room = null } = {}) {
+  constructor(scene, config, localPlayerId, { room = null, onButton = () => {}, canPressButton = () => true } = {}) {
     this.scene = scene;
     this.config = config;
     this.localPlayerId = localPlayerId;
@@ -52,6 +57,8 @@ export class Hud {
     this.rivalTexts = [];
     /** 'dead' | 'over' | 'won' | null: which end screen is showing */
     this.endKind = null;
+    /** Buttons that replace R / M / Q-E on the end and spectating screens (phones have no keys). */
+    this.buttons = new EndButtonRow(scene, { onPress: onButton, canPress: canPressButton });
     this.w = config.display.width;
     this.h = config.display.height;
     const fixed = (obj) => obj.setScrollFactor(0).setDepth(DEPTH.HUD);
@@ -74,7 +81,8 @@ export class Hud {
     /** @type {{ icon: object, text: object }[]} pooled active timed-effect views */
     this.effectViews = [];
 
-    this.hint = fixed(addPixelText(scene, MARGIN, this.h - 10, 'WASD MOVE   SPACE ROLL   E TALK   ESC PAUSE'))
+    const hintText = isTouchDevice() ? 'DRAG TO MOVE   TAP ROLL OR SWIPE >' : 'WASD MOVE   SPACE ROLL   E TALK   ESC PAUSE';
+    this.hint = fixed(addPixelText(scene, MARGIN, this.h - 10, hintText))
       .setAlpha(0.9);
     scene.tweens.add({ targets: this.hint, alpha: 0, delay: 9000, duration: 1500 });
 
@@ -266,11 +274,32 @@ export class Hud {
       this.updateRivals();
       this.updateOnlineEnd(world, player, spectating);
       this.updateWatchBar(spectating);
+      this.updateButtons(spectating);
       return;
     }
-    if (this.endScreen) return;
-    if (!player.alive) this.showEnd(world, player, 'WASHED OUT', P.enemyShot, 'R  TRY AGAIN     M  MENU');
-    else if (m.phase === 'won' && this.victoryIsDue()) this.showEnd(world, player, 'YOU SURVIVED!', '#5dff8a', 'R  PLAY AGAIN     M  MENU');
+    if (!this.endScreen) {
+      if (!player.alive) {
+        this.showEnd(world, player, 'WASHED OUT', P.enemyShot, endHint({ online: false, kind: 'dead' }));
+        this.endKind = 'dead';
+      } else if (m.phase === 'won' && this.victoryIsDue()) {
+        this.showEnd(world, player, 'YOU SURVIVED!', '#5dff8a', endHint({ online: false, kind: 'won' }));
+        this.endKind = 'won';
+      }
+    }
+    this.updateButtons(false);
+  }
+
+  /**
+   * Shows the right buttons for the current screen: under the end-screen stats, or (online,
+   * watching another player) along the bottom, above the boss bar.
+   */
+  updateButtons(spectating) {
+    const online = Boolean(this.room);
+    const watching = online && spectating && this.room.state.phase !== 'over';
+    const kind = this.endKind === 'watching' ? null : this.endKind;
+    const watchCount = watching ? watchablePlayers(this.room.state.players, this.localPlayerId).length : 0;
+    const ids = endButtonsFor({ online, kind, spectating: watching, watchCount });
+    this.buttons.show(ids, this.w / 2, watching && !kind ? this.h - 62 : 172);
   }
 
   /** The victory screen waits for the boss's death sequence. */
@@ -351,6 +380,9 @@ export class Hud {
         status = 'LEFT';
         tint = hexToInt(P.rock);
         alpha = 0.5;
+      } else if (p.away) {
+        status = 'RECONNECTING'; // connection dropped; their island waits for them
+        tint = 0xf39a3a;
       } else if (p.inGulag) {
         status = 'GULAG';
         tint = 0xff9f43;
@@ -405,19 +437,19 @@ export class Hud {
       // Watching someone when it ended: show our own run's numbers, from the summary.
       const ownWorld = spectating && me ? { match: { phase: me.bossBeaten ? 'won' : 'waves', round: me.round } } : world;
       const ownPlayer = spectating && me ? { level: me.level, kills: me.kills } : player;
-      this.showEnd(ownWorld, ownPlayer, heading, mine ? '#5dff8a' : P.shotRim, 'PRESS R FOR THE MENU');
+      this.showEnd(ownWorld, ownPlayer, heading, mine ? '#5dff8a' : P.shotRim, endHint({ online: true, kind: 'over' }));
       this.endKind = 'over';
     } else if (!player.alive && !me?.inGulag && !this.endKind) {
-      const others = watchablePlayers(state.players, this.localPlayerId).length > 0;
-      this.showEnd(world, player, 'WASHED OUT', P.enemyShot, others ? 'SOON YOU WATCH THE OTHERS - R FOR THE MENU' : 'THE OTHERS PLAY ON - PRESS R FOR THE MENU');
+      const othersToWatch = watchablePlayers(state.players, this.localPlayerId).length > 0;
+      this.showEnd(world, player, 'WASHED OUT', P.enemyShot, endHint({ online: true, kind: 'dead', othersToWatch }));
       this.endKind = 'dead';
     } else if (!inPvp && world.match.phase === 'won' && !this.endKind && this.victoryIsDue()) {
-      this.showEnd(world, player, 'YOU SURVIVED!', '#5dff8a', 'WAITING FOR THE OTHERS - PRESS R FOR THE MENU');
+      this.showEnd(world, player, 'YOU SURVIVED!', '#5dff8a', endHint({ online: true, kind: 'won' }));
       this.endKind = 'won';
     }
   }
 
-  /** Online, while watching: "WATCHING ANA 2/3  Q < > E  M MENU" under the round sign. */
+  /** Online, while watching: "WATCHING ANA 2/3" under the round sign (buttons along the bottom). */
   updateWatchBar(spectating) {
     const show = spectating && this.room.state.phase !== 'over';
     if (!this.watchBar) {
@@ -459,8 +491,12 @@ export class Hud {
     const stats = fixed(
       addPixelText(s, this.w / 2, 120, `${phaseLabel}   LEVEL ${player.level}   KILLS ${player.kills}`).setOrigin(0.5),
     );
-    const retry = fixed(addPixelText(s, this.w / 2, 140, hint).setOrigin(0.5));
-    s.tweens.add({ targets: retry, alpha: 0.3, yoyo: true, repeat: -1, duration: 500 });
-    this.endScreen = [dim, title, stats, retry];
+    this.endScreen = [dim, title, stats];
+    if (hint) {
+      const note = fixed(addPixelText(s, this.w / 2, 140, hint).setOrigin(0.5));
+      s.tweens.add({ targets: note, alpha: 0.3, yoyo: true, repeat: -1, duration: 500 });
+      this.endScreen.push(note);
+    }
+    // The buttons (PLAY AGAIN / MENU) are drawn by updateButtons(), under the stats.
   }
 }

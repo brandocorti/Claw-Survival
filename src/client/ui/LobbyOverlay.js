@@ -106,7 +106,7 @@ export class LobbyOverlay {
     const isHost = state.hostId === myId;
     const players = [...state.players.entries()];
     const items = players.map(([id, p]) => {
-      const tags = [id === state.hostId ? 'host' : '', p.isBot ? 'bot' : '', id === myId ? 'you' : ''].filter(Boolean);
+      const tags = [id === state.hostId ? 'host' : '', p.isBot ? 'bot' : '', id === myId ? 'you' : '', p.away ? 'reconnecting…' : ''].filter(Boolean);
       return `<li class="${id === myId ? 'me' : ''}"><span>${escapeHtml(p.name)}</span><span class="tag">${tags.join(' · ')}</span></li>`;
     }).join('');
     const canStart = players.length >= minPlayers;

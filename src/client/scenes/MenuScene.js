@@ -14,6 +14,7 @@ import { TILESET_KEY, MENU_TITLE_KEY } from './BootScene.js';
 import { TitleOverlay } from '../ui/TitleOverlay.js';
 // The title at full resolution, laid over the canvas (ui/TitleOverlay.js); assets/title/README.md.
 import titleHdUrl from '../../../assets/title/claw-survival-title-hd.png?url';
+import { setBackgroundLoadAllowed } from '../systems/backgroundLoad.js';
 
 const HELP = [
   'WASD OR ARROWS   MOVE',
@@ -32,6 +33,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    setBackgroundLoadAllowed(true); // start menu: the boss frames may keep downloading
     const { width, height, tileSize } = CONFIG.display;
     this.map = parseArena(BEACH_ARENA, tileSize);
     this.mapView = new MapView(this, this.map, TILESET_KEY);

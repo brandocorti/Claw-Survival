@@ -21,6 +21,32 @@ export function preloadBossIntro(scene) {
   FRAME_URLS.forEach((url, i) => scene.load.image(KEY(i), url));
 }
 
+/** How many entrance frames there are. */
+export const BOSS_INTRO_FRAME_COUNT = FRAME_URLS.length;
+
+/**
+ * Queues frames [from, from + count) that are not loaded yet. Returns the index after the batch.
+ * @param {Phaser.Scene} scene
+ * @param {number} from
+ * @param {number} count
+ */
+export function queueBossIntroBatch(scene, from, count) {
+  const end = Math.min(FRAME_URLS.length, from + count);
+  for (let i = from; i < end; i++) {
+    if (!scene.textures.exists(KEY(i))) scene.load.image(KEY(i), FRAME_URLS[i]);
+  }
+  return end;
+}
+
+/**
+ * True when the first screen is the boss fight (dev shortcut ?boss): its entrance frames are then
+ * loaded before anything else. Otherwise they load in the background after the first screen.
+ * @param {string} search - window.location.search
+ */
+export function bossComesFirst(search) {
+  return new URLSearchParams(search).has('boss');
+}
+
 /**
  * Which frame shows at a given time, and how opaque the overlay is.
  * Plays once, holds the last frame, then fades out. Pure, for unit tests.
@@ -45,7 +71,8 @@ export class BossIntroCutscene {
   constructor(scene, timing) {
     this.scene = scene;
     this.timing = timing;
-    this.frameCount = FRAME_URLS.filter((_, i) => scene.textures.exists(KEY(i))).length;
+    /** Frames ready to play; counted again when the entrance starts (they load in the background). */
+    this.frameCount = 0;
     this.image = null;
     this.elapsed = 0;
   }
@@ -57,7 +84,12 @@ export class BossIntroCutscene {
 
   /** Starts the animation. Does nothing if the frames did not load. */
   play() {
-    if (this.frameCount === 0 || this.isPlaying) return;
+    if (this.isPlaying) return;
+    // All frames must be there; if the background load has not finished, skip the animation
+    // (the simulation still holds the island for the entrance, so play is unchanged).
+    const ready = FRAME_URLS.every((_, i) => this.scene.textures.exists(KEY(i)));
+    this.frameCount = ready ? FRAME_URLS.length : 0;
+    if (this.frameCount === 0) return;
     this.elapsed = 0;
     this.image = this.scene.add.image(0, 0, KEY(0)).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.MENU - 1);
   }
