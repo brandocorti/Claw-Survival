@@ -48,6 +48,7 @@ import { onRotateOverlay, rotateOverlayShowing } from '../touch/RotateOverlay.js
 import { cooldownLeft, rollButtonVisible } from '../touch/rollButton.js';
 import { isTouchDevice } from '../touch/isTouch.js';
 import { TouchInput } from '../touch/TouchInput.js';
+import { isTap } from '../ui/controlTexts.js';
 import { setReconnecting } from '../ui/ReconnectOverlay.js';
 import { setBackgroundLoadAllowed } from '../systems/backgroundLoad.js';
 
@@ -130,6 +131,15 @@ export class GameScene extends Phaser.Scene {
       : null;
     if (this.touch) this.events.once('shutdown', () => { this.touch.destroy(); this.touch = null; });
     this.inputSystem = new InputSystem(this, this.touch);
+    // Phones: a quick tap on the salesman talks to him (the E key on desktop).
+    if (this.touch) {
+      this.input.on('pointerup', (pointer) => {
+        if (!pointer.wasTouch || this.touchBlocked || !this.vendorView || (this.online && this.transport.spectating)) return;
+        if (!isTap(pointer.getDuration(), pointer.getDistance())) return;
+        const at = pointer.positionToCamera(this.cameras.main);
+        if (this.vendorView.hitByTap(at.x, at.y)) this.inputSystem.queueInteract();
+      });
+    }
     this.cameraSystem = new CameraSystem(this, config.camera, world.map);
     this.effects = new EffectsSystem(this, {
       shotHeight: handHeight,
@@ -361,6 +371,7 @@ export class GameScene extends Phaser.Scene {
       const blocked = this.pauseMenu.isOpen || Boolean(this.cardScreen.shown) || this.shopPanel.isOpen ||
         this.bossIntro.isPlaying || runOver;
       this.touch.setBlocked(blocked, !runOver);
+      this.touchBlocked = blocked;
       // ROLL button: only while the hero can be controlled; its ring shows the roll cooldown
       // (online: the predicted local player, which carries rolling / rollCooldown from snapshots).
       this.touch.setRollState({

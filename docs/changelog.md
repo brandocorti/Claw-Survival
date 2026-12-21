@@ -8,7 +8,28 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
 
 ---
 
-### 2026-12-18 — Mobile: no more blank screen after rotating; loading screen; graphics-loss notice — Shiva Gupta — commit: none (local experiment)
+### 2026-12-21 — Mobile: phone texts name phone controls; tap the salesman to shop — Shiva Gupta — commit: next commit after 252a65a on branch Mobile
+- **Type:** fix (mobile)
+- **What changed:** on a phone or tablet no on-screen text mentions a key or the mouse any more. Start menu "How to
+  play": DRAG ANYWHERE / ROLL BUTTON / TAP THE SALESMAN / TAP A CARD / PAUSE BUTTON. Run hint: "DRAG TO MOVE   ROLL
+  BUTTON TO DODGE". Level-up cards: "CHOOSE A CARD - TAP IT", no [1] [2] [3] under the cards. Curse target picker: "CHOOSE
+  A TARGET - TAP A NAME", names without [1], "BACK" instead of "[ESC] BACK". Shop: "BUY FOR N" and "LEAVE" instead of
+  "[1] BUY FOR N" and "[E] LEAVE". Over the salesman: "TAP ME" instead of "E TALK", and **a tap on the salesman now opens
+  the shop** (before, phones could not open it at all: only the E key did). A quick tap counts (under 0.35 s, moving under
+  12 px); a drag across him or a tap on the ground next to him does not. Phones already had a PAUSE button, so "PAUSE"
+  stays in the help. Desktop texts and keys are exactly as before.
+- **Modules/files touched:** new `src/client/ui/controlTexts.js` (every control text, touch and desktop, and the tap
+  test); `src/client/scenes/{MenuScene,GameScene}.js`, `src/client/ui/{Hud,CardScreen,ShopPanel}.js`,
+  `src/client/entities/VendorView.js`, `src/client/systems/InputSystem.js`; test `tests/unit/ui/controlTexts.test.js`;
+  browser checks in `tests/mobile-e2e/`. No change to `src/shared/` or `src/server/`.
+- **Why:** phone players were told to press WASD, Space, E, Esc and number keys they do not have, and could not shop.
+- **Evidence:** `npm run smoke` green (55 files, 502 tests). Browser check `tests/mobile-e2e/wording_e2e.py` on an iPhone-size
+  (844x390) and a small Android-size (740x360) phone and on desktop: every screen's visible text read, no key words on
+  phones, every mentioned button tapped (How to play / Back, cards, target name and BACK, PAUSE / RESUME, salesman, BUY,
+  LEAVE, PLAY AGAIN, MENU), desktop texts and keys unchanged; run twice, both green.
+- **Prompt log:** [Mobile: phone wording and salesman tap](prompt-log.md).
+
+### 2026-12-18 — Mobile: no more blank screen after rotating; loading screen; graphics-loss notice — Shiva Gupta — commit: 252a65a (branch Mobile)
 - **Type:** fix (mobile)
 - **What changed:** (1) after a rotation the layout is measured again several times over 2 s (0, 0.1, 0.3, 0.6, 1, 2 s)
   and the orientation comes from the browser's `(orientation: portrait)` media query, because iPhone Safari reports the
@@ -34,7 +55,7 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
   real iPhone.
 - **Prompt log:** [Mobile: blank screen after rotating](prompt-log.md).
 
-### 2026-12-17 — Mobile: round ROLL button (same as Space) — Shiva Gupta — commit: none (local experiment)
+### 2026-12-17 — Mobile: round ROLL button (same as Space) — Shiva Gupta — commit: 252a65a (branch Mobile)
 - **Type:** feature (mobile)
 - **What changed:** on phones a round, semi-transparent ROLL button sits at the bottom centre, raised just above the
   boss health bar (fixed place, never moves in a fight). One tap = one roll, exactly like Space: same cooldown, same
@@ -52,7 +73,7 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
   desktop, online on the server and after a reconnect) plus every earlier test. Not yet confirmed on a real phone.
 - **Prompt log:** [Mobile: ROLL button](prompt-log.md).
 
-### 2026-12-17 — Online: reconnect after a dropped connection (30 s grace) — Shiva Gupta — commit: none (local experiment)
+### 2026-12-17 — Online: reconnect after a dropped connection (30 s grace) — Shiva Gupta — commit: 252a65a (branch Mobile)
 - **Type:** feature (online, mobile)
 - **What changed:** a player whose connection drops (screen locked, app switched, weak signal, Wi-Fi to 4G) is no
   longer out at once. The server keeps their seat for 30 s (`config.net.reconnectGraceSeconds`), their own island is
@@ -74,7 +95,7 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
   Not yet confirmed on a real phone.
 - **Prompt log:** [Online: reconnect after a drop](prompt-log.md).
 
-### 2026-12-16 — Mobile M3: buttons instead of R / M / Q-E on the end and spectating screens — Shiva Gupta — commit: none (local experiment)
+### 2026-12-16 — Mobile M3: buttons instead of R / M / Q-E on the end and spectating screens — Shiva Gupta — commit: 252a65a (branch Mobile)
 - **Type:** feature (mobile, UI)
 - **What changed:** at the end of a solo run (washed out or won) the screen shows PLAY AGAIN and MENU buttons; online
   (washed out, waiting, match over) a MENU button that leaves the room for the online lobby; while spectating, < MENU >
@@ -92,7 +113,7 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
   player, MENU returns to the lobby. Not yet confirmed on a real phone.
 - **Prompt log:** [Mobile M3: end-screen buttons](prompt-log.md).
 
-### 2026-12-16 — Mobile M2: drag to walk, swipe to roll, pause button — Shiva Gupta — commit: none (local experiment)
+### 2026-12-16 — Mobile M2: drag to walk, swipe to roll, pause button — Shiva Gupta — commit: 252a65a (branch Mobile)
 - **Type:** feature (mobile)
 - **What changed:** on phones the hero now moves: put a finger anywhere and drag (a floating joystick appears under
   it); lift to stop. A fast, long swipe from left to right rolls once (replaces Space), in the direction the hero was
@@ -108,7 +129,7 @@ The history of the **prompts** is in [`prompt-log.md`](prompt-log.md).
   Not yet confirmed on a real phone.
 - **Prompt log:** [Mobile M2: touch movement and swipe roll](prompt-log.md).
 
-### 2026-12-16 — Mobile M1: phone layout, safe areas and "rotate your phone" — Shiva Gupta — commit: none (local experiment)
+### 2026-12-16 — Mobile M1: phone layout, safe areas and "rotate your phone" — Shiva Gupta — commit: 252a65a (branch Mobile)
 - **Type:** feature (mobile)
 - **What changed:** on phones the game now fills the screen without zooming, scrolling, bouncing or text selection,
   stays clear of the notch and home bar, and rescales when the address bar moves or the phone rotates. Held upright,

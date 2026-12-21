@@ -1,5 +1,5 @@
 // Level-up card choice: dims the paused game and shows the cards on offer.
-// Pick with the mouse or the keys 1 / 2 / 3. The pick is only a request; the
+// Pick with the mouse or the keys 1 / 2 / 3 (phones: tap a card; ui/controlTexts.js). The pick is only a request; the
 // simulation decides (it owns the choice; online it runs on the server).
 import { addPixelText, toPixelText } from '../art/pixelFont.js';
 import { PALETTE as P, hexToInt } from '../art/palette.js';
@@ -7,6 +7,8 @@ import { DEPTH } from '../systems/depth.js';
 import { ABILITY_TYPES } from '../../shared/content/abilities/index.js';
 import { EFFECT_TYPES } from '../../shared/content/effects/index.js';
 import { wrapText } from './wrapText.js';
+import { isTouchDevice } from '../touch/isTouch.js';
+import { cardTitle, cardKeyLabel, targetTitle, targetLabel, backLabel } from './controlTexts.js';
 
 const CARD_W = 116;
 const CARD_H = 136;
@@ -38,6 +40,7 @@ export class CardScreen {
     this.targetRivals = [];
     this.openedAt = 0;
     this.pick = null;
+    this.touch = isTouchDevice();
     ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'NUMPAD_ONE', 'NUMPAD_TWO', 'NUMPAD_THREE', 'NUMPAD_FOUR', 'NUMPAD_FIVE'].forEach((key, i) => {
       scene.input.keyboard.on(`keydown-${key}`, () => this.choose(i % 5));
     });
@@ -106,7 +109,7 @@ export class CardScreen {
     // Several level-ups can be queued: show the level this choice belongs to.
     const level = player.level - player.pendingLevelUps + 1;
     this.add(addPixelText(this.scene, width / 2, 36, `LEVEL ${level}!`).setOrigin(0.5).setScale(3)).setTint(hexToInt(P.xpBar));
-    this.add(addPixelText(this.scene, width / 2, 60, 'CHOOSE A CARD - CLICK IT OR PRESS ITS NUMBER').setOrigin(0.5));
+    this.add(addPixelText(this.scene, width / 2, 60, cardTitle(this.touch)).setOrigin(0.5));
 
     const n = this.shown.length;
     const left = Math.round((width - n * CARD_W - (n - 1) * GAP) / 2);
@@ -135,7 +138,7 @@ export class CardScreen {
       this.add(addPixelText(this.scene, cx, TOP + 58, def.name).setOrigin(0.5, 0)).setTint(hexToInt(CURSE_TEXT));
       this.add(addPixelText(this.scene, cx, TOP + 70, wrapText(desc, 26)).setOrigin(0.5, 0).setCenterAlign());
       this.add(addPixelText(this.scene, cx, TOP + 102, 'CURSE').setOrigin(0.5, 0)).setTint(hexToInt(P.curse));
-      this.add(addPixelText(this.scene, cx, TOP + 116, `[${index + 1}]`).setOrigin(0.5, 0).setScale(2));
+      this.add(addPixelText(this.scene, cx, TOP + 116, cardKeyLabel(index, this.touch)).setOrigin(0.5, 0).setScale(2));
       return;
     }
 
@@ -157,7 +160,7 @@ export class CardScreen {
     this.add(addPixelText(this.scene, cx, TOP + 70, wrapText(def.describe(next, cfg), 26)).setOrigin(0.5, 0).setCenterAlign());
     this.add(addPixelText(this.scene, cx, TOP + 102, next === 1 ? 'NEW' : `LEVEL ${next}/${cfg.maxLevel}`).setOrigin(0.5, 0))
       .setTint(hexToInt(next === 1 ? '#5dff8a' : P.xpBar));
-    this.add(addPixelText(this.scene, cx, TOP + 116, `[${index + 1}]`).setOrigin(0.5, 0).setScale(2));
+    this.add(addPixelText(this.scene, cx, TOP + 116, cardKeyLabel(index, this.touch)).setOrigin(0.5, 0).setScale(2));
   }
 
   openTargetPicker(cardIndex, curseId, aliveRivals) {
@@ -171,7 +174,7 @@ export class CardScreen {
     this.add(this.scene.add.rectangle(0, 0, width, height, 0x0d0a08, 0.76).setOrigin(0));
     this.add(addPixelText(this.scene, width / 2, 34, `CURSE: ${def?.name ?? curseId}`).setOrigin(0.5).setScale(2))
       .setTint(hexToInt(P.curse));
-    this.add(addPixelText(this.scene, width / 2, 54, `CHOOSE A TARGET - CLICK OR PRESS 1-${aliveRivals.length}`).setOrigin(0.5))
+    this.add(addPixelText(this.scene, width / 2, 54, targetTitle(aliveRivals.length, this.touch)).setOrigin(0.5))
       .setTint(hexToInt(CURSE_TEXT));
 
     const startY = 74;
@@ -187,7 +190,7 @@ export class CardScreen {
         .on('pointerout', idle)
         .on('pointerdown', (pointer) => { if (pointer.leftButtonDown()) this.choose(i); });
 
-      const label = `[${i + 1}] ${toPixelText(rival.name)} (LV ${rival.level})`;
+      const label = targetLabel(i, toPixelText(rival.name), rival.level, this.touch);
       this.add(addPixelText(this.scene, width / 2, y + 7, label).setOrigin(0.5, 0)).setTint(hexToInt(CURSE_TEXT));
     });
 
@@ -200,7 +203,7 @@ export class CardScreen {
       .on('pointerover', backHover)
       .on('pointerout', backIdle)
       .on('pointerdown', (pointer) => { if (pointer.leftButtonDown()) this.backToCards(); });
-    this.add(addPixelText(this.scene, width / 2, backY + 5, '[ESC] BACK').setOrigin(0.5, 0));
+    this.add(addPixelText(this.scene, width / 2, backY + 5, backLabel(this.touch)).setOrigin(0.5, 0));
   }
 
   backToCards() {
