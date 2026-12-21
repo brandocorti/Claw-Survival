@@ -10,6 +10,7 @@ import { GFX } from '../gfx/flags.js';
 import { xpToNextLevel } from '../../shared/sim/systems/xp.js';
 import { watchablePlayers, watchLabel } from '../network/spectatorList.js';
 import { isTouchDevice } from '../touch/isTouch.js';
+import { hudHint } from './controlTexts.js';
 import { endButtonsFor, endHint } from './endButtons.js';
 import { EndButtonRow } from './EndButtonRow.js';
 
@@ -81,7 +82,7 @@ export class Hud {
     /** @type {{ icon: object, text: object }[]} pooled active timed-effect views */
     this.effectViews = [];
 
-    const hintText = isTouchDevice() ? 'DRAG TO MOVE   TAP ROLL OR SWIPE >' : 'WASD MOVE   SPACE ROLL   E TALK   ESC PAUSE';
+    const hintText = hudHint(isTouchDevice());
     this.hint = fixed(addPixelText(scene, MARGIN, this.h - 10, hintText))
       .setAlpha(0.9);
     scene.tweens.add({ targets: this.hint, alpha: 0, delay: 9000, duration: 1500 });

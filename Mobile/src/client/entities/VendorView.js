@@ -1,7 +1,9 @@
 // The salesman: a castaway in a straw hat behind a rug full of goods, with a bouncing
-// coin over his head so he is easy to spot, and the "E" prompt when you are close.
+// coin over his head so he is easy to spot, and the "E TALK" prompt (phones: "TAP ME") when you are close.
 import { DEPTH } from '../systems/depth.js';
 import { addPixelText } from '../art/pixelFont.js';
+import { isTouchDevice } from '../touch/isTouch.js';
+import { vendorPrompt, tapHitsVendor } from '../ui/controlTexts.js';
 
 export class VendorView {
   /**
@@ -16,7 +18,16 @@ export class VendorView {
     this.mark = scene.add.sprite(at.x, at.y, 'coin', '0').setScale(2).setDepth(DEPTH.FX);
     /** Top of the hat, where the coin floats. */
     this.top = at.y + 4 - this.body.height;
-    this.prompt = addPixelText(scene, at.x, this.top - 26, 'E TALK').setOrigin(0.5, 0).setDepth(DEPTH.FX + 1);
+    this.prompt = addPixelText(scene, at.x, this.top - 26, vendorPrompt(isTouchDevice())).setOrigin(0.5, 0).setDepth(DEPTH.FX + 1);
+  }
+
+  /**
+   * Phones: did a tap (world pixels) land on the salesman?
+   * @param {number} x
+   * @param {number} y
+   */
+  hitByTap(x, y) {
+    return this.body.visible && tapHitsVendor(this.at, this.top, x, y);
   }
 
   /**

@@ -39,4 +39,9 @@ export class InputSystem {
     }
     return { moveX, moveY, roll, interact };
   }
+
+  /** Talk to the salesman, as the E key does (phones: a tap on him). */
+  queueInteract() {
+    this.interactQueued = true;
+  }
 }

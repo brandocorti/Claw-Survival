@@ -5,6 +5,8 @@ import { PALETTE as P, hexToInt } from '../art/palette.js';
 import { DEPTH } from '../systems/depth.js';
 import { shopOffer, playerStatuses } from '../../shared/sim/systems/shop.js';
 import { ABILITY_TYPES } from '../../shared/content/abilities/index.js';
+import { isTouchDevice } from '../touch/isTouch.js';
+import { shopLeaveLabel, shopBuyLabel } from './controlTexts.js';
 
 const GOLD = hexToInt('#ffd23a');
 const WOOD = hexToInt('#3a2a1c');
@@ -25,6 +27,7 @@ export class ShopPanel {
     this.objects = [];
     this.drawn = '';
     this.openedAt = 0;
+    this.touch = isTouchDevice();
     for (const key of ['ONE', 'NUMPAD_ONE', 'ENTER']) scene.input.keyboard.on(`keydown-${key}`, () => this.choose('buy'));
   }
 
@@ -74,7 +77,7 @@ export class ShopPanel {
     const leave = this.add(s.add.rectangle(240, 214, 130, 14, hexToInt('#54402a')).setStrokeStyle(1, hexToInt(P.wood)))
       .setInteractive({ useHandCursor: true });
     leave.on('pointerdown', () => this.choose('close'));
-    this.add(addPixelText(s, 240, 211, '[E] LEAVE').setOrigin(0.5, 0));
+    this.add(addPixelText(s, 240, 211, shopLeaveLabel(this.touch)).setOrigin(0.5, 0));
   }
 
   drawStatuses(world, player, text) {
@@ -109,7 +112,7 @@ export class ShopPanel {
     }
 
     const label = {
-      ok: `[1] BUY FOR ${price}`,
+      ok: shopBuyLabel(price, this.touch),
       coins: `${price - player.coins} COINS SHORT`,
       soldOut: 'COME BACK NEXT ROUND',
       maxed: 'YOU HAVE EVERYTHING',

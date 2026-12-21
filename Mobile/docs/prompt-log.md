@@ -831,3 +831,17 @@ rules: `CLAUDE.md`, section 5). The history of the **product** is in
   online clock only kept in solo, the arena tick restarting each round, a card auto-picker race, wrong arguments).
 - **Change made and why:** see the changelog; waiting for the real-phone test.
 
+### [Mobile] Phone wording and salesman tap — 2026-12-21 — Shiva Gupta
+- **Goal:** on phones, every text should name the phone controls (drag, ROLL button, taps) instead of WASD, Space, E,
+  Esc, number keys or the mouse, and the salesman should open with a tap; desktop unchanged. Then put all the mobile
+  code on the team repository (branch Mobile and the Mobile/ folder on main).
+- **Tool/model:** Claude Code (VS Code extension), Claude Opus 5.5.
+- **Prompt:** a structured prompt listing the texts already found (menu help, HUD hint, cards, target picker, shop,
+  spectator bar, pause), rules (wording only, same font, desktop unchanged, unit tests) and a "test it yourself first"
+  rule: read every screen's visible text in phone-mode browsers, tap every mentioned button, twice green.
+- **Result:** all phone texts now name phone controls (one module, `controlTexts.js`). The check found that phones
+  could not open the shop at all (E key only); a tap on the salesman now opens it.
+- **Problems found:** the online spectator screen was slow to reach in the browser check (a standing player was not
+  knocked out within 3 minutes); the check now walks the player into the crabs.
+- **Change made and why:** see the changelog.
+

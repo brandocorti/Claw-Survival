@@ -15,17 +15,9 @@ import { TitleOverlay } from '../ui/TitleOverlay.js';
 // The title at full resolution, laid over the canvas (ui/TitleOverlay.js); assets/title/README.md.
 import titleHdUrl from '../../../assets/title/claw-survival-title-hd.png?url';
 import { setBackgroundLoadAllowed } from '../systems/backgroundLoad.js';
+import { helpLines } from '../ui/controlTexts.js';
+import { isTouchDevice } from '../touch/isTouch.js';
 
-const HELP = [
-  'WASD OR ARROWS   MOVE',
-  'SPACE            DODGE ROLL',
-  'E                TALK TO THE SALESMAN',
-  'MOUSE OR 1 2 3   PICK A CARD',
-  'ESC              PAUSE',
-  '',
-  'YOUR SLINGSHOT FIRES BY ITSELF.',
-  'SURVIVE 5 MINUTES, THEN BEAT THE FINAL BOSS.',
-];
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -92,7 +84,7 @@ export class MenuScene extends Phaser.Scene {
 
   showHelp() {
     this.clearPage();
-    this.page = HELP.map((line, i) => addPixelText(this, 140, 104 + i * 12, line).setScrollFactor(0).setDepth(DEPTH.MENU));
+    this.page = helpLines(isTouchDevice()).map((line, i) => addPixelText(this, 140, 104 + i * 12, line).setScrollFactor(0).setDepth(DEPTH.MENU));
     this.list = new MenuList(this, {
       x: CONFIG.display.width / 2, y: 214, depth: DEPTH.MENU, items: [{ label: () => 'Back', choose: () => this.showMain() }],
     });
